@@ -22,6 +22,13 @@ ALERT_COLORS = {
 }
 
 
+def draw_border(rect: rl.Rectangle, color: rl.Color) -> None:
+  # raylib draws the outline outside the rectangle
+  inner = rl.Rectangle(rect.x + BORDER_WIDTH, rect.y + BORDER_WIDTH, rect.width - 2 * BORDER_WIDTH, rect.height - 2 * BORDER_WIDTH)
+  roundness = 2 * (BORDER_RADIUS - BORDER_WIDTH) / min(inner.width, inner.height)
+  rl.draw_rectangle_rounded_lines_ex(inner, roundness, 10, BORDER_WIDTH, color)
+
+
 class StatusBorder(Widget):
   def __init__(self):
     super().__init__()
@@ -44,7 +51,7 @@ class StatusBorder(Widget):
     t = theme()
     color = self._status.color({UIStatus.ENGAGED: t.accent, UIStatus.LAT_ONLY: t.steer, UIStatus.LONG_ONLY: rl.WHITE,
                                 UIStatus.OVERRIDE: t.sub, UIStatus.DISENGAGED: t.card_pressed})
-    self._draw(rect, lerp_color(color, self._alert_color, alert))
+    draw_border(rect, lerp_color(color, self._alert_color, alert))
 
     car_state = ui_state.sm['carState']
     for side, (blind_spot, f) in enumerate(zip((car_state.leftBlindspot, car_state.rightBlindspot), self._side_filters, strict=True)):
@@ -52,12 +59,5 @@ class StatusBorder(Widget):
       if alpha > 1e-2:
         half = rect.width / 2
         rl.begin_scissor_mode(int(rect.x + side * half), int(rect.y), int(half), int(rect.height))
-        self._draw(rect, with_alpha(BLIND_SPOT_RED, alpha))
+        draw_border(rect, with_alpha(BLIND_SPOT_RED, alpha))
         rl.end_scissor_mode()
-
-  @staticmethod
-  def _draw(rect: rl.Rectangle, color: rl.Color) -> None:
-    # raylib draws the outline outside the rectangle
-    inner = rl.Rectangle(rect.x + BORDER_WIDTH, rect.y + BORDER_WIDTH, rect.width - 2 * BORDER_WIDTH, rect.height - 2 * BORDER_WIDTH)
-    roundness = 2 * (BORDER_RADIUS - BORDER_WIDTH) / min(inner.width, inner.height)
-    rl.draw_rectangle_rounded_lines_ex(inner, roundness, 10, BORDER_WIDTH, color)

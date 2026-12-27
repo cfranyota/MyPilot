@@ -286,9 +286,9 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
     script.wait(WAIT_SHORT)  # wait for confirm to enable
     press(*CONFIRM)
 
-  # the menu is a 3x2 grid, and each menu is a list with a back arrow on the left
-  FIRST_ROW, SECOND_ROW = (300, 60), (300, 165)
-  MENUS = {"Drive": (90, 60), "Steer": (268, 60), "Look": (446, 60), "Alerts": (90, 180), "Device": (268, 180), "Home": (446, 180)}
+  # the menu is a 2x3 grid next to the car, and each menu is a list with a back arrow on the left
+  FIRST_ROW, SECOND_ROW = (300, 43), (300, 119)
+  MENUS = {"Drive": (278, 43), "Steer": (446, 43), "Look": (278, 119), "Alerts": (446, 119), "Device": (278, 195), "Home": (446, 195)}
 
   def back() -> None:
     script.click(56, 60, wait_after=SWIPE_WAIT)
@@ -311,7 +311,7 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
   def explore_tethering_password() -> None:
     """Drag slowly so the list stops with the fifth row at the top, and type a password."""
     for _ in range(2):
-      script.drag(300, 220, DIR_UP, 208, FPS, SWIPE_WAIT)
+      script.drag(300, 220, DIR_UP, 152, FPS, SWIPE_WAIT)
     script.click(*FIRST_ROW, wait_after=WAIT_LONG)
     interact_keyboard()
 
@@ -345,7 +345,7 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
   swipe_down(wait_after=WAIT_SHORT)  # close alerts
 
   # === Settings === #
-  MENU_BUTTON = (width - 60, height // 2)
+  MENU_BUTTON = (width - 46, height - 36)
   script.click(*MENU_BUTTON, wait_after=WAIT_LONG)
   explore_menus()
   script.click(*MENUS["Home"], wait_after=WAIT_LONG)  # back to home

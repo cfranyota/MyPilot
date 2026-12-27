@@ -38,13 +38,13 @@ class AlertData:
 
 class AlertItem(Widget):
   # TODO: click should always go somewhere: home or specific settings pane
-  """Individual alert item widget, a card sized to fit its text."""
+  """Individual alert item widget, sized to fit its text."""
   ALERT_WIDTH = ROW_WIDTH
-  ALERT_PADDING = 22
-  ICON_SIZE = 48
+  ALERT_PADDING = 14
+  ICON_SIZE = 38
   ICON_MARGIN = 14
   TEXT_COLOR = rl.Color(255, 255, 255, int(255 * 0.9))
-  TITLE_BODY_SPACING = 12
+  TITLE_BODY_SPACING = 6
 
   def __init__(self, alert_data: AlertData):
     super().__init__()
@@ -65,11 +65,11 @@ class AlertItem(Widget):
     else:
       self._icon = self._icon_orange
 
-    self._title_label = UnifiedLabel(text="", font_size=30, font_weight=FontWeight.SEMI_BOLD, text_color=self.TEXT_COLOR,
+    self._title_label = UnifiedLabel(text="", font_size=25, font_weight=FontWeight.SEMI_BOLD, text_color=self.TEXT_COLOR,
                                      alignment=TextAlignment.LEFT,
                                      alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
 
-    self._body_label = UnifiedLabel(text="", font_size=28, font_weight=FontWeight.MEDIUM, text_color=theme().sub,
+    self._body_label = UnifiedLabel(text="", font_size=21, font_weight=FontWeight.MEDIUM, text_color=theme().sub,
                                     alignment=TextAlignment.LEFT,
                                     alignment_vertical=TextAlignmentVertical.BOTTOM, line_height=0.95)
 
@@ -140,7 +140,8 @@ class AlertItem(Widget):
     if not self.alert_data.visible or not self.alert_data.text:
       return
 
-    draw_card(self._rect, theme().card_pressed if self.is_pressed else theme().card, 24)
+    if self.is_pressed:
+      draw_card(self._rect, theme().card_pressed, 14)
 
     # Calculate text area (left side, avoiding icon on right)
     title_width = self.ALERT_WIDTH - (self.ALERT_PADDING * 2) - self.ICON_SIZE - self.ICON_MARGIN
@@ -213,7 +214,8 @@ class NotificationItem(Widget):
     gui_app.push_widget(scroller)
 
   def _render(self, _):
-    draw_card(self._rect, theme().card_pressed if self.is_pressed else theme().card, 24)
+    if self.is_pressed:
+      draw_card(self._rect, theme().card_pressed, 14)
     width, height = self._image.width * self._image_scale, self._image.height * self._image_scale
     image_pos = rl.Vector2(self._rect.x + (self._rect.width - width) / 2, self._rect.y + (self._rect.height - height) / 2)
     rl.draw_texture_ex(self._image, image_pos, 0.0, self._image_scale, rl.WHITE)

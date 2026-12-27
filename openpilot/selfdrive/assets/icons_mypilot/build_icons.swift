@@ -67,8 +67,8 @@ let icons: [(String, String, Int, Crop)] = [
   ("check", "+\(C(12, 12, 10))|xM7.500 12.500l3 3 6-6.500", white, .tight),
   ("close", "+\(C(12, 12, 10))|xM8.500 8.500l7 7M15.500 8.500l-7 7", white, .tight),
   ("question", "+\(C(12, 12, 10))|xM9 9.500a3 3 0 1 1 4.200 2.700Q12 12.800 12 14.300M12 17.300h.01", white, .tight),
-  ("info_green", info, green, .tight),
-  ("warning_orange", warning, orange, .tight), ("warning_red", warning, red, .tight),
+  ("info", info, white, .tight), ("info_green", info, green, .tight),
+  ("warning", warning, white, .tight), ("warning_orange", warning, orange, .tight), ("warning_red", warning, red, .tight),
 
   ("wifi_none", wifi(0), white, .tight), ("wifi_low", wifi(1), white, .tight), ("wifi_medium", wifi(2), white, .tight),
   ("wifi_full", wifi(3), white, .tight), ("wifi_off", "\(wifi(3))|XM4 3l17 18|-M4 3l17 18", white, .tight),

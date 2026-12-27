@@ -17,7 +17,7 @@ from openpilot.selfdrive.ui.mici.onroad.model_renderer import PATH_BRAKE_ACCEL, 
 from openpilot.selfdrive.ui.mici.onroad.navigation import format_distance
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
-from openpilot.selfdrive.ui.mici.theme import THEMES, draw_card, theme, with_alpha
+from openpilot.selfdrive.ui.mici.theme import draw_background, draw_card, theme, with_alpha
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.ui.lib.application import FontWeight, gui_app
 from openpilot.system.ui.lib.multilang import tr
@@ -34,11 +34,9 @@ DRAWN_VIEW_PARAM = "DrawnDrivingView"
 WHITE = rl.Color(232, 233, 235, 255)
 GRAY = rl.Color(150, 152, 157, 255)
 DIM = rl.Color(92, 94, 99, 255)
-BLUE = rl.Color(41, 143, 240, 255)
 GREEN = rl.Color(52, 199, 60, 255)
 ORANGE = rl.Color(255, 138, 30, 255)
 RED = rl.Color(255, 40, 40, 255)
-BACKGROUND = ((0, 7), (74, 27), (150, 40), (240, 52))  # y, gray level
 
 # the camera behind the car
 CENTER_X, HORIZON_Y = 267, 78
@@ -62,11 +60,6 @@ ARC_ZERO, ARC_TOP, ARC_BOTTOM = -8.0, -146.0, 56.0  # degrees, clockwise from th
 CAR_MASS = 1550.0  # kg, a Prius with a driver and some cargo, messages don't include it
 ROLLING_RESISTANCE = 0.009
 DRAG = 0.5 * 1.2 * 0.6  # half the density of air times a hatchback's drag area
-
-
-def accent() -> rl.Color:
-  # the first theme's accent is made for menus, a deeper blue reads better on the gray road
-  return BLUE if theme() is THEMES[0] else theme().accent
 
 
 def draw_text(font: rl.Font, text: str, x: float, y: float, size: int, color: rl.Color, align: float = 0.5):
@@ -152,7 +145,8 @@ class DrawnRoad(ModelRenderer):
     car_state = ui_state.sm['carState']
     blind_spots, blinkers = (car_state.leftBlindspot, car_state.rightBlindspot), (car_state.leftBlinker, car_state.rightBlinker)
     for i, lines in enumerate(((0, 1), (2, 3))):
-      blind = self._blind_filters[i].update(float(blind_spots[i] and ui_state.blind_spot_display))
+      # always shown when you signal, alerts rely on it
+      blind = self._blind_filters[i].update(float(blind_spots[i] and (ui_state.blind_spot_display or blinkers[i])))
       # the lane you're signaling to, red wins
       signal = self._blinker_filters[i].update(float(blinkers[i])) * (1 - blind)
       for alpha, color in ((signal, with_alpha(GREEN, 0.3)), (blind, rl.Color(255, 30, 40, 150))):
@@ -164,7 +158,8 @@ class DrawnRoad(ModelRenderer):
         color = rl.Color(120, 122, 128, round(200 * float(np.clip(1 - std, 0, 1))))
         draw_polygon(self._rect, edge.projected_points + offset, gradient=self._fade(color, side=True))
 
-    colors = {UIStatus.ENGAGED: accent(), UIStatus.LAT_ONLY: accent(), UIStatus.LONG_ONLY: GRAY, UIStatus.OVERRIDE: WHITE, UIStatus.DISENGAGED: GRAY}
+    on = theme().accent
+    colors = {UIStatus.ENGAGED: on, UIStatus.LAT_ONLY: on, UIStatus.LONG_ONLY: GRAY, UIStatus.OVERRIDE: WHITE, UIStatus.DISENGAGED: GRAY}
     own = self._status.color(colors)
     for i, line in enumerate(self._lane_lines):
       if line.projected_points.size:
@@ -260,7 +255,7 @@ class MapPanel(Widget):
       levels, self._labels, self._frame_time = frame
       if self._texture is None:
         self._texture = rl.load_texture_from_image(rl.gen_image_color(MAP_WIDTH, MAP_HEIGHT, rl.BLANK))
-      blue = accent()
+      blue = theme().accent
       road, route = levels[..., 0] / 255, levels[..., 1] / 255
       gray = 52 + 120 * road
       pixels = np.empty((MAP_HEIGHT, MAP_WIDTH, 4), dtype=np.uint8)
@@ -291,7 +286,7 @@ class MapPanel(Widget):
     head = [(1 * side, -9), (8 * side, -3), (1 * side, 3)] if side else [(-6, -3), (0, -10), (6, -3)]
     for line in (points, head):
       for a, b in itertools.pairwise(line):
-        rl.draw_line_ex(rl.Vector2(x + a[0], y + a[1]), rl.Vector2(x + b[0], y + b[1]), 4, accent())
+        rl.draw_line_ex(rl.Vector2(x + a[0], y + a[1]), rl.Vector2(x + b[0], y + b[1]), 4, theme().accent)
     minutes = max(1, round(max(0, instruction.timeRemaining) / 60))
     draw_text(self._font_bold, format_distance(max(0, instruction.maneuverDistance)), x + 16, y, 19, WHITE, 0.0)
     draw_text(self._font, f'{minutes} min', x + 84, y, 16, GRAY, 0.0)
@@ -390,12 +385,12 @@ class DrawnHud(Widget):
         if on:
           self._draw_blinker(x + CENTER_X + side * 34, y + 55, side)
     # set speed
-    color = lerp_color(DIM, accent(), cruise)
+    color = lerp_color(DIM, theme().accent, cruise)
     self._draw_dial(x + 200, y + 23, color)
     if cruise > 1e-2 and 0 < car_state.vCruiseCluster < 255:
       set_speed = round(car_state.vCruiseCluster * (1.0 if ui_state.is_metric else CV.KPH_TO_MPH))
       draw_text(self._font_semi, str(set_speed), x + 200, y + 51, 20, with_alpha(WHITE, cruise))
-    draw_centered(self._wheel, x + 334, y + 23, lerp_color(DIM, accent(), steering), rotation=-car_state.steeringAngleDeg)
+    draw_centered(self._wheel, x + 334, y + 23, lerp_color(DIM, theme().accent, steering), rotation=-car_state.steeringAngleDeg)
 
   def _draw_blinker(self, x: float, y: float, side: int):
     shape = [(11, 0), (1, -9), (1, -4), (-9, -4), (-9, 4), (1, 4), (1, 9)]
@@ -474,9 +469,7 @@ class DrawnView(Widget):
     self._show_hud = show
 
   def _render(self, rect: rl.Rectangle):
-    for (y0, top), (y1, bottom) in itertools.pairwise(BACKGROUND):
-      rl.draw_rectangle_gradient_v(int(rect.x), int(rect.y + y0), int(rect.width), y1 - y0,
-                                   rl.Color(top, top, top + 2, 255), rl.Color(bottom, bottom, bottom + 3, 255))
+    draw_background(rect)
     if self._show_hud:
       self._map.render(rect)
     self.road.render(rect)

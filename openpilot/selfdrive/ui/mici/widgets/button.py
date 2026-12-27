@@ -26,28 +26,31 @@ PRESSED_SCALE = 1.15 if DO_ZOOM else 1.07
 
 # inside a settings list, see BigButton.set_row
 ROW_WIDTH = 414
-ROW_HEIGHT = 96
-ROW_PADDING = 20
+ROW_HEIGHT = 76
+ROW_PADDING = 8
 ROW_TRAILING_GAP = 14
-ROW_ICON_SIZE = 44
-ROW_ACTION_SIZE = 60
+ROW_ICON_SIZE = 36
+ROW_ACTION_SIZE = 52
+ROW_SWITCH_WIDTH, ROW_SWITCH_HEIGHT = 58, 34
 CARD_INSET = 6
 DISABLED_ALPHA = 0.45
+ROW_FADE_COLOR = rl.Color(34, 34, 37, 255)  # middle of the background behind rows
 ACTION_RED = rl.Color(255, 59, 78, 255)
-NUMBER_WIDTH, NUMBER_BAR_HEIGHT = 42, 46
+NUMBER_WIDTH, NUMBER_BAR_HEIGHT = 40, 38
+NUMBER_BAR_COLOR = rl.Color(18, 18, 20, 255)
 
 
 def draw_number_bar(x: float, center_y: float, count: int, selected: int, alpha: float = 1.0):
   """which of a few options is selected, one number each"""
   t = theme()
   y = center_y - NUMBER_BAR_HEIGHT / 2
-  draw_card(rl.Rectangle(x, y, count * NUMBER_WIDTH, NUMBER_BAR_HEIGHT), with_alpha(t.card_pressed, alpha), NUMBER_BAR_HEIGHT / 2)
+  draw_card(rl.Rectangle(x, y, count * NUMBER_WIDTH, NUMBER_BAR_HEIGHT), with_alpha(NUMBER_BAR_COLOR, alpha), NUMBER_BAR_HEIGHT / 2)
   draw_card(rl.Rectangle(x + selected * NUMBER_WIDTH + 3, y + 3, NUMBER_WIDTH - 6, NUMBER_BAR_HEIGHT - 6), with_alpha(t.accent, alpha), NUMBER_WIDTH / 2)
   font = gui_app.font(FontWeight.BOLD)
   for i in range(count):
-    size = measure_text_cached(font, str(i + 1), 26)
+    size = measure_text_cached(font, str(i + 1), 22)
     pos = rl.Vector2(x + (i + 0.5) * NUMBER_WIDTH - size.x / 2, center_y - size.y / 2)
-    rl.draw_text_ex(font, str(i + 1), pos, 26, 0, with_alpha(t.on_accent if i == selected else t.sub, alpha))
+    rl.draw_text_ex(font, str(i + 1), pos, 22, 0, with_alpha(t.on_accent if i == selected else t.sub, alpha))
 
 
 class ScrollState(Enum):
@@ -166,7 +169,7 @@ class BigButton(BaseButton):
   LABEL_HORIZONTAL_PADDING = 40
   LABEL_VERTICAL_PADDING = 23  # visually matches 30 in figma
   ROW_MIN_HEIGHT = ROW_HEIGHT
-  ROW_VERTICAL_PADDING = 12
+  ROW_VERTICAL_PADDING = 8
   THEMED = True  # draws a card in the theme's color instead of a background image
 
   _row = False
@@ -233,11 +236,11 @@ class BigButton(BaseButton):
     """Switch to the short, wide layout used inside a settings list"""
     self._row = True
     self._rect.width = ROW_WIDTH
-    self._label.set_font_size(30)
+    self._label.set_font_size(25)
     self._label.set_font_weight(FontWeight.SEMI_BOLD)
     self._label.set_line_height(1.0)
     self._label.set_alignment_vertical(TextAlignmentVertical.TOP)
-    self._sub_label.set_font_size(28)
+    self._sub_label.set_font_size(20)
     self._sub_label.set_font_weight(FontWeight.MEDIUM)
     self._sub_label.set_alignment_vertical(TextAlignmentVertical.TOP)
     self._layout_row()
@@ -271,12 +274,11 @@ class BigButton(BaseButton):
     return text_width, label_h, value_h
 
   def _draw_row_background(self, alpha: float):
-    t = theme()
-    color = t.card_pressed if self.is_pressed or self._grow_animation_until is not None else t.card
-    # the background is black, so this is the same as drawing with alpha
-    color = rl.Color(round(color.r * alpha), round(color.g * alpha), round(color.b * alpha), 255)
-    self._label.set_fade_color(color)
-    draw_card(self._rect, color, 24)
+    # the list draws lines between rows, so only a pressed one has a background
+    pressed = self.is_pressed or self._grow_animation_until is not None
+    self._label.set_fade_color(theme().card_pressed if pressed else ROW_FADE_COLOR)
+    if pressed:
+      draw_card(self._rect, with_alpha(theme().card_pressed, alpha), 14)
 
   def _render_row(self):
     text_width, label_h, value_h = self._layout_row()
@@ -460,10 +462,10 @@ class BigToggle(BigButton):
       self._toggle_callback(self._checked)
 
   def _row_trailing_width(self) -> int:
-    return 76
+    return ROW_SWITCH_WIDTH
 
   def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
-    draw_switch(x, center_y - 23, 76, 46, self._checked, alpha)
+    draw_switch(x, center_y - ROW_SWITCH_HEIGHT / 2, ROW_SWITCH_WIDTH, ROW_SWITCH_HEIGHT, self._checked, alpha)
 
   def _draw_content(self, btn_y: float):
     super()._draw_content(btn_y)

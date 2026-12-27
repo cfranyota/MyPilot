@@ -5,7 +5,7 @@ from opendbc.car.structs import car
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
+from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer, fills_screen
 from openpilot.selfdrive.ui.mici.onroad.drawn_view import DrawnView
 from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
@@ -290,6 +290,7 @@ class AugmentedRoadView(CameraView):
     # critical alerts show a warning icon where the torque bar is
     self._hud_renderer.set_torque_bar_hidden(alert_to_render is not None and alert_to_render.status == log.SelfdriveState.AlertStatus.critical)
     showing, warning = self._update_alert_icons(alert_to_render, not_animating_out)
+    self._alert_renderer.set_boxed(False)
     self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
     self._alert_renderer.render(self._content_rect)
     self._hud_renderer.render(self._content_rect)
@@ -336,12 +337,15 @@ class AugmentedRoadView(CameraView):
     self._content_rect = self.rect
     rl.begin_scissor_mode(int(self.rect.x), int(self.rect.y), int(self.rect.width), int(self.rect.height))
     alert_to_render, not_animating_out = self._alert_renderer.will_render()
-    self._drawn_view.set_show_hud(alert_to_render is None)
+    # smaller alerts are in a box that leaves the speed and map visible
+    full = alert_to_render is not None and fills_screen(alert_to_render)
+    self._drawn_view.set_show_hud(not full)
     self._drawn_view.render(self.rect)
     showing, _ = self._update_alert_icons(alert_to_render, not_animating_out)
+    self._alert_renderer.set_boxed(True)
     self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
     self._alert_renderer.render(self.rect)
-    if alert_to_render is not None:
+    if full:
       self._status_border.set_alert_status(alert_to_render.status if showing else None)
       self._status_border.render(self.rect)
       self._render_left_panel(False)

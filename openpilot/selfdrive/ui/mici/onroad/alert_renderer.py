@@ -6,15 +6,20 @@ import raylib_nb as rl
 import random
 import string
 from openpilot.cereal import log
+from opendbc.car.structs import car
 from openpilot.selfdrive.ui.onroad.alert_renderer import Alert, get_alert
+from openpilot.selfdrive.ui.mici.onroad.status_border import draw_border
+from openpilot.selfdrive.ui.mici.theme import draw_card, with_alpha
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.common.filter_simple import BounceFilter, FirstOrderFilter
-from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignment
+from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel
 
 AlertStatus = log.SelfdriveState.AlertStatus
+AlertSize = log.SelfdriveState.AlertSize
+VisualAlert = car.CarControl.HUDControl.VisualAlert
 
 ALERT_MARGIN = 20
 ALERT_MARGIN_TOP = 6  # clear of the status border
@@ -34,6 +39,16 @@ ALERT_COLORS = {
 TURN_SIGNAL_BLINK_PERIOD = 1 / (80 / 60)  # Mazda heartbeat turn signal BPM
 
 DEBUG = False
+
+# box under the speed on the drawn road, see AlertRenderer.set_boxed
+BOX_CENTER_X, BOX_Y = 267, 78
+BOX_WIDTH, BOX_MIN_HEIGHT = 306, 58
+BOX_PADDING, BOX_ICON_SIZE = 12, 36
+BOX_TITLE_SIZE, BOX_TITLE_MIN_SIZE, BOX_TEXT_SIZE = 26, 21, 18
+# blind spot alerts are only a small label on the road, the lane next to you turns red
+LABEL_Y, LABEL_HEIGHT, LABEL_TEXT_SIZE, LABEL_PADDING = 140, 25, 16, 11
+BOX_COLOR = rl.Color(22, 48, 74, 255)
+BOX_WARNING_COLOR = rl.Color(208, 98, 5, 255)
 
 
 class IconSide(StrEnum):
@@ -58,6 +73,11 @@ def _sentence_case(text: str) -> str:
   return text if text.startswith('openpilot') else text[:1].upper() + text[1:]
 
 
+def fills_screen(alert: Alert) -> bool:
+  """The most serious alerts always cover the whole screen."""
+  return alert.status == AlertStatus.critical or alert.size == AlertSize.full
+
+
 class AlertRenderer(Widget):
   def __init__(self, alert_source: Callable[[], Alert | None] | None = None):
     super().__init__()
@@ -67,6 +87,10 @@ class AlertRenderer(Widget):
                                            letter_spacing=ALERT_TITLE_LETTER_SPACING)
     self._alert_text2_label = UnifiedLabel(text="", font_size=ALERT_FONT_SMALL, font_weight=FontWeight.ROMAN, line_height=0.86,
                                            letter_spacing=0.025)
+
+    self._box_title = UnifiedLabel("", BOX_TITLE_SIZE, FontWeight.BOLD, rl.WHITE, alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
+    self._box_text = UnifiedLabel("", BOX_TEXT_SIZE, FontWeight.MEDIUM, rl.WHITE, alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
+    self._boxed = False
 
     self._prev_alert: Alert | None = None
     self._left_inset = 0.0
@@ -96,10 +120,16 @@ class AlertRenderer(Widget):
     self._txt_turn_signal_right = gui_app.texture('icons_mypilot/turn_left.png', 104, 96, flip_x=True)
     self._txt_blind_spot_left = gui_app.texture('icons_mypilot/blind_spot_left.png', 134, 150)
     self._txt_blind_spot_right = gui_app.texture('icons_mypilot/blind_spot_left.png', 134, 150, flip_x=True)
+    self._box_icons = {name: gui_app.texture(f'icons_mypilot/{name}.png', BOX_ICON_SIZE, BOX_ICON_SIZE)
+                       for name in ('info', 'warning', 'eye', 'wheel_solid', 'calibrate')}
 
   def set_left_inset(self, left_inset: float):
     """Room to leave for icons at the left edge. The background still covers it."""
     self._left_inset = left_inset
+
+  def set_boxed(self, boxed: bool):
+    """Show alerts in a box under the speed, except for the ones that fill the screen."""
+    self._boxed = boxed
 
   def _content_area(self) -> rl.Rectangle:
     return rl.Rectangle(self._rect.x + self._left_inset, self._rect.y, self._rect.width - self._left_inset, self._rect.height)
@@ -131,7 +161,10 @@ class AlertRenderer(Widget):
 
     elif event_name == 'laneChange':
       icon_side = self._last_icon_side
-      txt_icon = self._txt_turn_signal_left if self._last_icon_side == 'left' else self._txt_turn_signal_right
+      if icon_side is None:
+        CS = ui_state.sm['carState']
+        icon_side = IconSide.left if CS.leftBlinker else IconSide.right if CS.rightBlinker else None
+      txt_icon = self._txt_turn_signal_left if icon_side == 'left' else self._txt_turn_signal_right
       icon_margin_x = 2
       icon_margin_y = 5
 
@@ -189,6 +222,10 @@ class AlertRenderer(Widget):
     else:
       self._prev_alert = alert
 
+    if self._boxed and not fills_screen(alert):
+      self._draw_box(alert)
+      return True
+
     self._draw_background(alert)
 
     alert_layout = self._icon_helper(alert)
@@ -197,16 +234,86 @@ class AlertRenderer(Widget):
 
     return True
 
-  def _draw_icons(self, alert_layout: AlertLayout) -> None:
-    if alert_layout.icon is None:
-      return
-
+  def _update_blink(self) -> None:
     if time.monotonic() - self._turn_signal_timer > TURN_SIGNAL_BLINK_PERIOD:
       self._turn_signal_timer = time.monotonic()
       self._turn_signal_alpha_filter.x = 255 * 2
     else:
       self._turn_signal_alpha_filter.update(255 * 0.2)
 
+  def _box_icon(self, alert: Alert, warning: bool) -> tuple[rl.Texture, float]:
+    """Icon and its opacity"""
+    lane_change = self._icon_helper(alert).icon
+    if lane_change is not None:
+      if lane_change.texture not in (self._txt_turn_signal_left, self._txt_turn_signal_right):
+        return lane_change.texture, 1.0
+      self._update_blink()
+      return lane_change.texture, min(self._turn_signal_alpha_filter.x / 255, 1.0)
+    event_name = alert.alert_type.split('/')[0]
+    if event_name.startswith(('driverDistracted', 'driverUnresponsive', 'tooDistracted')):
+      return self._box_icons['eye'], 1.0
+    if event_name.startswith('calibration'):
+      return self._box_icons['calibrate'], 1.0
+    if alert.visual_alert == VisualAlert.steerRequired:
+      return self._box_icons['wheel_solid'], 1.0
+    return self._box_icons['warning' if warning else 'info'], 1.0
+
+  def _draw_label(self, alert: Alert) -> None:
+    text = _sentence_case(alert.text1)
+    font = gui_app.font(FontWeight.SEMI_BOLD)
+    size = measure_text_cached(font, text, LABEL_TEXT_SIZE)
+    x, y = self._rect.x + BOX_CENTER_X, self._rect.y + LABEL_Y
+    width = size.x + 2 * LABEL_PADDING
+    draw_card(rl.Rectangle(x - width / 2, y, width, LABEL_HEIGHT), with_alpha(BOX_WARNING_COLOR, self._alpha_filter.x), LABEL_HEIGHT / 2)
+    rl.draw_text_ex(font, text, rl.Vector2(x - size.x / 2, y + (LABEL_HEIGHT - size.y) / 2), LABEL_TEXT_SIZE, 0, with_alpha(rl.WHITE, self._alpha_filter.x))
+
+  def _draw_box(self, alert: Alert) -> None:
+    if alert.alert_type.split('/')[0] == 'laneChangeBlocked':
+      self._draw_label(alert)
+      return
+
+    warning = alert.status == AlertStatus.userPrompt
+    alpha = self._alpha_filter.x
+    title = _sentence_case(alert.text1).replace('\n', ' ')
+    text = _sentence_case(alert.text2)
+    text_x = BOX_PADDING * 2 + BOX_ICON_SIZE
+    text_width = BOX_WIDTH - text_x - BOX_PADDING
+
+    # long titles get a little smaller, then go on two lines
+    size = BOX_TITLE_SIZE
+    while size > BOX_TITLE_MIN_SIZE and measure_text_cached(gui_app.font(FontWeight.BOLD), title, size).x > text_width:
+      size -= 1
+    self._box_title.set_font_size(size)
+    self._box_title.set_text(title)
+    self._box_text.set_text(text)
+    title_height = self._box_title.get_content_height(text_width)
+    text_height = self._box_text.get_content_height(text_width) if text else 0
+
+    height = max(BOX_MIN_HEIGHT, title_height + text_height + 2 * BOX_PADDING - 4)
+    box = rl.Rectangle(self._rect.x + BOX_CENTER_X - BOX_WIDTH / 2, self._rect.y + BOX_Y, BOX_WIDTH, height)
+    draw_card(box, with_alpha(BOX_WARNING_COLOR if warning else BOX_COLOR, alpha), 18)
+    if warning:
+      draw_border(self._rect, with_alpha(ALERT_COLORS[AlertStatus.userPrompt], alpha))
+
+    icon, opacity = self._box_icon(alert, warning)
+    scale = BOX_ICON_SIZE / max(icon.width, icon.height)
+    icon_pos = rl.Vector2(box.x + BOX_PADDING + (BOX_ICON_SIZE - icon.width * scale) / 2, box.y + (height - icon.height * scale) / 2)
+    rl.draw_texture_ex(icon, icon_pos, 0.0, scale, with_alpha(rl.WHITE, alpha * opacity))
+
+    y = box.y + (height - title_height - text_height) / 2
+    color = with_alpha(rl.WHITE, alpha)
+    self._box_title.set_text_color(color)
+    # labels skip lines that don't fit exactly, so leave some room
+    self._box_title.render(rl.Rectangle(box.x + text_x, y, text_width, title_height + 2))
+    if text:
+      self._box_text.set_text_color(color)
+      self._box_text.render(rl.Rectangle(box.x + text_x, y + title_height, text_width, text_height + 2))
+
+  def _draw_icons(self, alert_layout: AlertLayout) -> None:
+    if alert_layout.icon is None:
+      return
+
+    self._update_blink()
     area = self._content_area()
     if alert_layout.icon.side == 'left':
       pos_x = int(area.x + alert_layout.icon.margin_x)
