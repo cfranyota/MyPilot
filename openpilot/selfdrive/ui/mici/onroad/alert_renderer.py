@@ -92,10 +92,10 @@ class AlertRenderer(Widget):
     self._prev_alert = None
 
   def _load_icons(self):
-    self._txt_turn_signal_left = gui_app.texture('icons_mici/onroad/turn_signal_left.png', 104, 96)
-    self._txt_turn_signal_right = gui_app.texture('icons_mici/onroad/turn_signal_left.png', 104, 96, flip_x=True)
-    self._txt_blind_spot_left = gui_app.texture('icons_mici/onroad/blind_spot_left.png', 134, 150)
-    self._txt_blind_spot_right = gui_app.texture('icons_mici/onroad/blind_spot_left.png', 134, 150, flip_x=True)
+    self._txt_turn_signal_left = gui_app.texture('icons_mypilot/turn_left.png', 104, 96)
+    self._txt_turn_signal_right = gui_app.texture('icons_mypilot/turn_left.png', 104, 96, flip_x=True)
+    self._txt_blind_spot_left = gui_app.texture('icons_mypilot/blind_spot_left.png', 134, 150)
+    self._txt_blind_spot_right = gui_app.texture('icons_mypilot/blind_spot_left.png', 134, 150, flip_x=True)
 
   def set_left_inset(self, left_inset: float):
     """Room to leave for icons at the left edge. The background still covers it."""

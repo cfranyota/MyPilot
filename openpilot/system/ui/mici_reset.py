@@ -11,7 +11,7 @@ from openpilot.common.hardware import HARDWARE, PC
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.widgets.scroller import Scroller
 from openpilot.system.ui.mici_setup import GreyBigButton, FailedPage
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationCircleButton
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationButton
 
 USERDATA = "/dev/disk/by-partlabel/userdata"
 TIMEOUT = 3*60
@@ -25,7 +25,7 @@ class ResetMode(IntEnum):
 
 class ResetFailedPage(FailedPage):
   def __init__(self):
-    super().__init__(None, "reset failed", "reboot to try again", icon="icons_mici/setup/reset_failed.png")
+    super().__init__(None, "reset failed", "reboot to try again", icon="icons_mypilot/reset_red.png")
 
   def show_event(self):
     super().show_event()
@@ -40,7 +40,7 @@ class ResettingPage(BigDialog):
 
   def __init__(self):
     super().__init__("resetting device", "this may take up to\na minute...",
-                     gui_app.texture("icons_mici/setup/factory_reset.png", 64, 64))
+                     gui_app.texture("icons_mypilot/reset.png", 64, 64))
     self._show_time = 0.0
 
   def show_event(self):
@@ -69,11 +69,11 @@ class Reset(Scroller):
     self._resetting_page = ResettingPage()
     self._reset_failed_page = ResetFailedPage()
 
-    self._reset_button = BigConfirmationCircleButton("reset &\nerase", gui_app.texture("icons_mici/settings/device/uninstall.png", 70, 70),
+    self._reset_button = BigConfirmationButton("reset &\nerase", "Reset", gui_app.texture("icons_mypilot/uninstall.png", 70, 70),
                                                      self._start_reset, exit_on_confirm=False, red=True)
-    self._cancel_button = BigConfirmationCircleButton("cancel", gui_app.texture("icons_mici/setup/cancel.png", 64, 64),
+    self._cancel_button = BigConfirmationButton("cancel", "Cancel", gui_app.texture("icons_mypilot/close.png", 64, 64),
                                                       gui_app.request_close, exit_on_confirm=False)
-    self._reboot_button = BigConfirmationCircleButton("reboot\ndevice", gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70),
+    self._reboot_button = BigConfirmationButton("reboot\ndevice", "Restart", gui_app.texture("icons_mypilot/restart.png", 64, 70),
                                                       HARDWARE.reboot, exit_on_confirm=False)
 
     # show reboot button if in recover mode
@@ -81,7 +81,7 @@ class Reset(Scroller):
     self._reboot_button.set_visible(mode == ResetMode.RECOVER)
 
     main_card = GreyBigButton("factory reset", "resetting erases\nall user content & data",
-                              gui_app.texture("icons_mici/setup/factory_reset.png", 64, 64))
+                              gui_app.texture("icons_mypilot/reset.png", 64, 64))
     self._scroller.add_widget(main_card)
 
     if mode != ResetMode.USER_RESET:

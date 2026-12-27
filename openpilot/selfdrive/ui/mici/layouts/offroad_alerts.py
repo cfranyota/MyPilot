@@ -51,9 +51,9 @@ class AlertItem(Widget):
     self.alert_data = alert_data
 
     # Load alert icons
-    self._icon_orange = gui_app.texture("icons_mici/offroad_alerts/orange_warning.png", self.ICON_SIZE, self.ICON_SIZE)
-    self._icon_red = gui_app.texture("icons_mici/offroad_alerts/red_warning.png", self.ICON_SIZE, self.ICON_SIZE)
-    self._icon_green = gui_app.texture("icons_mici/offroad_alerts/green_wheel.png", self.ICON_SIZE, self.ICON_SIZE)
+    self._icon_orange = gui_app.texture("icons_mypilot/warning_orange.png", self.ICON_SIZE, self.ICON_SIZE)
+    self._icon_red = gui_app.texture("icons_mypilot/warning_red.png", self.ICON_SIZE, self.ICON_SIZE)
+    self._icon_green = gui_app.texture("icons_mypilot/wheel_green.png", self.ICON_SIZE, self.ICON_SIZE)
     self._custom_icon = gui_app.texture(alert_data.icon, self.ICON_SIZE, self.ICON_SIZE) if alert_data.icon else None
 
     if self._custom_icon is not None:
@@ -202,7 +202,7 @@ class NotificationItem(Widget):
       if "qr" in card:
         scroller._scroller.add_widget(QR(card["qr"]))
       elif "title" in card:
-        icon = gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56, flip_x=True) if card.get("icon") == "arrow" else None
+        icon = gui_app.texture("icons_mypilot/back.png", 64, 56, flip_x=True) if card.get("icon") == "arrow" else None
         scroller._scroller.add_widget(GreyBigButton(card["title"], card["text"], icon))
       elif card["button"] == "dismiss":
         button = BigPillButton("Dismiss")
@@ -285,7 +285,7 @@ class MiciOffroadAlerts(ListPanel):
       self._scroller.add_widget(alert_item)
 
   def _confirm_uninstall(self):
-    icon = gui_app.texture("icons_mici/settings/device/uninstall.png", 64, 64)
+    icon = gui_app.texture("icons_mypilot/uninstall.png", 64, 64)
     gui_app.push_widget(BigConfirmationDialog("Slide to\nuninstall", icon, lambda: self.params.put_bool("DoUninstall", True, block=True),
                                               exit_on_confirm=False))
 

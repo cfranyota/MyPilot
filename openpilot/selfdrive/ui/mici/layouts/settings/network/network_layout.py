@@ -45,7 +45,7 @@ class NetworkLayoutMici(ListPanel):
                            confirm_callback=tethering_password_callback, text_validator=lambda text: len(text) <= 63)
       gui_app.push_widget(dlg)
 
-    txt_tethering = gui_app.texture("icons_mici/settings/network/tethering.png", 64, 54)
+    txt_tethering = gui_app.texture("icons_mypilot/hotspot.png", 64, 54)
     self._tethering_password_btn = BigButton("Tethering password", "", txt_tethering)
     self._tethering_password_btn.set_click_callback(tethering_password_clicked)
 

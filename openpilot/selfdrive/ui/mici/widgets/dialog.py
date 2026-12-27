@@ -7,11 +7,11 @@ from openpilot.system.ui.widgets.nav_widget import NavWidget
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets.mici_keyboard import MiciKeyboard
 from openpilot.system.ui.lib.text_measure import measure_text_cached
-from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos
+from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.widgets.slider import BigSlider
-from openpilot.common.filter_simple import FirstOrderFilter
-from openpilot.selfdrive.ui.mici.theme import draw_card, theme, with_alpha
-from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton, GreyBigButton, TextRow
+from openpilot.common.filter_simple import BounceFilter, FirstOrderFilter
+from openpilot.selfdrive.ui.mici.theme import INK, draw_card, theme, with_alpha
+from openpilot.selfdrive.ui.mici.widgets.button import CARD_INSET, PRESSED_SCALE, BaseButton, GreyBigButton, TextRow
 from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
 
 DEBUG = False
@@ -50,19 +50,8 @@ class ConfirmSlider(BigSlider):
   """Slider in the theme's colors, or red for things that can't be undone"""
   def __init__(self, title: str, icon: rl.Texture, confirm_callback: Callable[[], None], red: bool = False):
     super().__init__(title, icon, confirm_callback=confirm_callback)
-    self._red = red
-
-  def _arrow_color(self, color: rl.Color) -> rl.Color:
-    return color if self._red else with_alpha(theme().on_accent, color.a / 255)
-
-  def _draw_background(self, x: float, y: float, color: rl.Color):
-    # the circle has the same inset on every side
-    draw_card(rl.Rectangle(x, y, self._bg_txt.width, self._bg_txt.height), with_alpha(theme().card, color.a / 255), self._bg_txt.height / 2)
-
-  def _draw_circle(self, x: float, y: float, scale: float, pressed: bool, color: rl.Color):
-    fill = SLIDER_RED if self._red else theme().accent
-    radius = self._circle_bg_txt.width * scale / 2
-    rl.draw_circle_v(rl.Vector2(x + radius, y + radius), radius - 10, with_alpha(fill, (0.8 if pressed else 1.0) * color.a / 255))
+    if red:
+      self._fill_color, self._on_fill_color = SLIDER_RED, rl.WHITE
 
 
 class BigConfirmationDialog(BigDialogBase):
@@ -94,6 +83,7 @@ class BigInputDialog(BigDialogBase):
   BACK_TOUCH_AREA_PERCENTAGE = 0.2
   BACKSPACE_RATE = 25  # hz
   TEXT_INPUT_SIZE = 35
+  ENTER_WIDTH, ENTER_HEIGHT = 76, 62
 
   def __init__(self,
                hint: str,
@@ -112,11 +102,11 @@ class BigInputDialog(BigDialogBase):
 
     self._backspace_held_time: float | None = None
 
-    self._backspace_img = gui_app.texture("icons_mici/settings/keyboard/backspace.png", 42, 36)
+    self._backspace_img = gui_app.texture("icons_mypilot/backspace.png", 42, 36)
     self._backspace_img_alpha = FirstOrderFilter(0, 0.05, 1 / gui_app.target_fps)
 
-    self._enter_img = gui_app.texture("icons_mici/settings/keyboard/enter.png", 76, 62)
-    self._enter_disabled_img = gui_app.texture("icons_mici/settings/keyboard/enter_disabled.png", 76, 62)
+    self._enter_img = gui_app.texture("icons_mypilot/enter.png", 46, 40)
+    self._enter_disabled_img = gui_app.texture("icons_mypilot/enter_off.png", 46, 40)
     self._enter_img_alpha = FirstOrderFilter(0, 0.05, 1 / gui_app.target_fps)
 
     # rects for top buttons
@@ -156,7 +146,7 @@ class BigInputDialog(BigDialogBase):
     text_size = measure_text_cached(gui_app.font(FontWeight.ROMAN), text + candidate_char or self._hint_label.text, self.TEXT_INPUT_SIZE)
 
     bg_block_margin = 5
-    text_x = PADDING / 2 + self._enter_img.width + PADDING
+    text_x = PADDING / 2 + self.ENTER_WIDTH + PADDING
     text_field_rect = rl.Rectangle(text_x, self._rect.y + PADDING - bg_block_margin,
                                    self._rect.width - text_x * 2,
                                    text_size.y)
@@ -195,7 +185,7 @@ class BigInputDialog(BigDialogBase):
     # draw backspace icon with nice fade
     self._backspace_img_alpha.update(255 * bool(text))
     if self._backspace_img_alpha.x > 1:
-      color = rl.Color(255, 255, 255, int(self._backspace_img_alpha.x))
+      color = with_alpha(theme().accent, self._backspace_img_alpha.x / 255)
       rl.draw_texture_ex(self._backspace_img, rl.Vector2(self._rect.width - self._backspace_img.width - 27, self._rect.y + 14), 0.0, 1.0, color)
 
     if not text and self._hint_label.text and not candidate_char:
@@ -213,10 +203,11 @@ class BigInputDialog(BigDialogBase):
 
     # draw enter button
     self._enter_img_alpha.update(255 if self._text_valid(text) else 0)
-    color = rl.Color(255, 255, 255, int(self._enter_img_alpha.x))
-    rl.draw_texture_ex(self._enter_img, rl.Vector2(self._rect.x + PADDING / 2, self._rect.y), 0.0, 1.0, color)
-    color = rl.Color(255, 255, 255, 255 - int(self._enter_img_alpha.x))
-    rl.draw_texture_ex(self._enter_disabled_img, rl.Vector2(self._rect.x + PADDING / 2, self._rect.y), 0.0, 1.0, color)
+    enter_alpha = self._enter_img_alpha.x / 255
+    enter_pos = rl.Vector2(self._rect.x + PADDING / 2 + (self.ENTER_WIDTH - self._enter_img.width) / 2,
+                           self._rect.y + (self.ENTER_HEIGHT - self._enter_img.height) / 2)
+    rl.draw_texture_ex(self._enter_img, enter_pos, 0.0, 1.0, with_alpha(theme().accent, enter_alpha))
+    rl.draw_texture_ex(self._enter_disabled_img, enter_pos, 0.0, 1.0, with_alpha(rl.WHITE, 1 - enter_alpha))
 
     # keyboard goes over everything
     self._keyboard.render(self._rect)
@@ -243,13 +234,31 @@ class BigInputDialog(BigDialogBase):
       self._confirm_callback()
 
 
-class BigConfirmationCircleButton(BigCircleButton):
-  def __init__(self, title: str, icon: rl.Texture, confirm_callback: Callable[[], None], exit_on_confirm: bool = True,
-               red: bool = False, icon_offset: tuple[int, int] = (0, 0)):
-    super().__init__(icon, red, icon_offset)
+class BigConfirmationButton(BaseButton):
+  """Square with an icon and a word, for a yes or no. Asks to slide before doing anything"""
+  SIZE = 180
 
-    def show_confirm_dialog():
-      gui_app.push_widget(BigConfirmationDialog(title, icon, confirm_callback,
-                                                exit_on_confirm=exit_on_confirm, red=red))
+  def __init__(self, title: str, label: str, icon: rl.Texture, confirm_callback: Callable[[], None], exit_on_confirm: bool = True,
+               red: bool = False, primary: bool = False):
+    super().__init__("", title)
+    self.set_rect(rl.Rectangle(0, 0, self.SIZE, self.SIZE))
+    self._icon = icon
+    self._red = red
+    self._primary = primary
+    self._scale_filter = BounceFilter(1.0, 0.1, 1 / gui_app.target_fps)
+    self._click_delay = 0.075
+    self._label = UnifiedLabel(label, 30, FontWeight.BOLD, rl.WHITE, alignment=TextAlignment.CENTER,
+                               alignment_vertical=TextAlignmentVertical.MIDDLE, wrap_text=False)
 
-    self.set_click_callback(show_confirm_dialog)
+    self.set_click_callback(lambda: gui_app.push_widget(BigConfirmationDialog(title, icon, confirm_callback,
+                                                                              exit_on_confirm=exit_on_confirm, red=red)))
+
+  def _render(self, rect: rl.Rectangle):
+    t = theme()
+    fill, color = (SLIDER_RED, rl.WHITE) if self._red else (t.accent, t.on_accent) if self._primary else (t.card_pressed, INK)
+    size = (self.SIZE - 2 * CARD_INSET) * self._scale_filter.update(PRESSED_SCALE if self.is_pressed else 1.0)
+    x, y = rect.x + rect.width / 2, rect.y + rect.height / 2
+    draw_card(rl.Rectangle(x - size / 2, y - size / 2, size, size), with_alpha(fill, 0.7 if self.is_pressed else 1.0), 44)
+    rl.draw_texture_ex(self._icon, rl.Vector2(x - self._icon.width / 2, y - 22 - self._icon.height / 2), 0.0, 1.0, color)
+    self._label.set_color(color)
+    self._label.render(rl.Rectangle(rect.x, y + 24, rect.width, 44))

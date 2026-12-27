@@ -116,6 +116,10 @@ class ModelRenderer(BaseModelRenderer):
     # car space transform maps to rect-origin space
     return np.array([self._rect.x, self._rect.y], dtype=np.float32)
 
+  def _visibility(self) -> float:
+    # lane lines and path fade out while disengaged
+    return 1 - self._status.weight(UIStatus.DISENGAGED)
+
   def _render(self, rect: rl.Rectangle):
     sm = ui_state.sm
     self.has_lead = False
@@ -153,8 +157,7 @@ class ModelRenderer(BaseModelRenderer):
       self._update_model(lead_one, path_x_array)
       self._transform_dirty = False
 
-    # lane lines and path fade out while disengaged
-    self._visible = 1 - self._status.weight(UIStatus.DISENGAGED)
+    self._visible = self._visibility()
     if self._visible > 1e-2:
       self._draw_lane_lines()
       self._draw_path()

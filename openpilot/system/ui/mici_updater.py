@@ -19,7 +19,6 @@ class UpdaterNetworkSetupPage(NetworkSetupPage):
   def __init__(self, network_monitor, continue_callback):
     super().__init__(network_monitor, continue_callback, back_callback=None)
     self._continue_button.set_text("download\n& install")
-    self._continue_button.set_green(False)
 
 
 class ProgressPage(NavWidget):
@@ -87,7 +86,7 @@ class Updater(Scroller):
 
     self._scroller.add_widgets([
       GreyBigButton("update required", "the download size\nis approximately 1 GB",
-                    gui_app.texture("icons_mici/offroad_alerts/green_wheel.png", 64, 64)),
+                    gui_app.texture("icons_mypilot/wheel_green.png", 64, 64)),
       self._continue_button,
     ])
 

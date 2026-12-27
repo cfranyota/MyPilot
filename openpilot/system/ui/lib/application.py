@@ -467,8 +467,9 @@ class GuiApplication:
 
     # Set logical size so widget layout math stays at 1x coordinates
     if self._scale != 1.0 and width is not None and height is not None:
-      texture_obj.width = width
-      texture_obj.height = height
+      fit = min(width / texture_obj.width, height / texture_obj.height)
+      texture_obj.width = round(texture_obj.width * fit) if keep_aspect_ratio else width
+      texture_obj.height = round(texture_obj.height * fit) if keep_aspect_ratio else height
 
     self._textures[cache_key] = texture_obj
     return texture_obj

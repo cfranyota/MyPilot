@@ -99,7 +99,8 @@ class PairBigButton(BigButton):
     self._comma_icon = gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60)
     self._provider_icons = {provider: gui_app.texture(f"icons_mici/settings/device/paired_{provider}.png", 64, 64)
                            for provider in ("github", "google", "apple")}
-    super().__init__("Pair to connect", "connect.comma.ai", self._comma_icon)
+    self._pair_icon = gui_app.texture("icons_mypilot/pair.png", 64, 64)
+    super().__init__("Pair to connect", "connect.comma.ai", self._pair_icon)
 
   def _update_state(self):
     super()._update_state()
@@ -114,7 +115,7 @@ class PairBigButton(BigButton):
       else:
         self.set_value("Claim prime trial" if ui_state.prime_state.can_claim_prime_trial() else "Upgrade to prime")
     else:
-      self.set_icon(self._comma_icon)
+      self.set_icon(self._pair_icon)
       self.set_text("Pair to connect")
       self.set_value("connect.comma.ai")
 
@@ -200,15 +201,15 @@ class DeviceLayoutMici(ListPanel):
       params.remove("LiveDelay")
       params.put_bool("OnroadCycleRequested", True, block=True)
 
-    reset_calibration_btn = EngagedConfirmationButton("Reset calibration", "reset", gui_app.texture("icons_mici/settings/device/lkas.png", 84, 44),
+    reset_calibration_btn = EngagedConfirmationButton("Reset calibration", "reset", gui_app.texture("icons_mypilot/calibrate.png", 84, 44),
                                                       reset_calibration_callback,
                                                       description="Mount the device within 4° left or right and 5° up or 9° down. openpilot calibrates " +
                                                                   "continuously; resetting is rarely needed. Resetting clears learned calibration.")
 
-    reboot_btn = EngagedConfirmationButton("Restart", "restart", gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70),
+    reboot_btn = EngagedConfirmationButton("Restart", "restart", gui_app.texture("icons_mypilot/restart.png", 64, 70),
                                            reboot_callback, exit_on_confirm=False)
 
-    self._power_off_btn = EngagedConfirmationButton("Power off", "power off", gui_app.texture("icons_mici/settings/device/power.png", 64, 66),
+    self._power_off_btn = EngagedConfirmationButton("Power off", "power off", gui_app.texture("icons_mypilot/power.png", 64, 66),
                                                     power_off_callback, exit_on_confirm=False, red=True)
     self._power_off_btn.set_visible(lambda: not ui_state.ignition)
 
@@ -221,10 +222,10 @@ class DeviceLayoutMici(ListPanel):
     more_btn.set_click_callback(lambda: gui_app.push_widget(more_panel))
 
     record_front = BigParamControl("Record & upload cabin camera", "RecordFront",
-                                   description_icon=gui_app.texture("icons_mici/settings/device/cameras.png", 64, 64),
+                                   description_icon=gui_app.texture("icons_mypilot/camera.png", 64, 64),
                                    toggle_callback=restart_needed_callback, description="Upload cabin camera data to help improve driver monitoring.")
     record_front.set_enabled(False if ui_state.params.get_bool("RecordFrontLock") else (lambda: not ui_state.engaged))
-    record_mic = BigParamControl("Record & upload mic audio", "RecordAudio", description_icon=gui_app.texture("icons_mici/microphone.png", 64, 64),
+    record_mic = BigParamControl("Record & upload mic audio", "RecordAudio", description_icon=gui_app.texture("icons_mypilot/microphone.png", 64, 64),
                                  toggle_callback=restart_needed_callback,
                                  description="Record microphone audio while driving.\n" +
                                              "Audio is included in dashcam videos in comma connect.")
@@ -235,7 +236,7 @@ class DeviceLayoutMici(ListPanel):
     always_offroad.set_enabled(lambda: not ui_state.engaged)
     self._param_toggles = (("RecordFront", record_front), ("RecordAudio", record_mic), ("OffroadMode", always_offroad))
 
-    cabin_cam_btn = BigButton("Driver camera preview", "", gui_app.texture("icons_mici/settings/device/cameras.png", 64, 64),
+    cabin_cam_btn = BigButton("Driver camera preview", "", gui_app.texture("icons_mypilot/camera.png", 64, 64),
                               description="Preview the cabin camera to check driver monitoring visibility. The vehicle must be off.")
     cabin_cam_btn.set_click_callback(lambda: gui_app.push_widget(CabinCameraDialog()))
     cabin_cam_btn.set_enabled(lambda: ui_state.is_offroad())

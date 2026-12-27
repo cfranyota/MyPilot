@@ -147,8 +147,8 @@ class BaseCabinCameraDialog(Widget):
     self.driver_state_renderer.set_show_under_alerts(True)
     self._pm: messaging.PubMaster | None = None
 
-    self._eye_icon = gui_app.texture("icons_mici/onroad/driver_monitoring/eye.png", 36, 25)
-    self._phone_icon = gui_app.texture("icons_mici/onroad/driver_monitoring/phone.png", 26, 36)
+    self._eye_icon = gui_app.texture("icons_mypilot/eye.png", 36, 25)
+    self._phone_icon = gui_app.texture("icons_mypilot/phone.png", 26, 36)
 
     dt = 1 / gui_app.target_fps
     self._eye_visible_filter = FirstOrderFilter(0.0, 0.1, dt)

@@ -1,0 +1,136 @@
+// Draws MyPilot's icons. On a Mac, run from this folder: swift build_icons.swift
+// Each icon is SVG paths on a 24 x 24 grid, split by "|". The first letter of a path is how it's drawn:
+//   - line, = thick line, + fill, ~ faint fill, % half-lit fill, ^ faint line, x cut-out line, X wide cut-out line, o cut-out fill
+import AppKit
+
+let SCALE = 10.0  // px per grid unit
+
+func C(_ x: Double, _ y: Double, _ r: Double) -> String { "M\(x - r) \(y)a\(r) \(r) 0 1 0 \(2 * r) 0a\(r) \(r) 0 1 0 \(-2 * r) 0z" }
+func R(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double) -> String {
+  "M\(x + r) \(y)h\(w - 2 * r)q\(r) 0 \(r) \(r)v\(h - 2 * r)q0 \(r) \(-r) \(r)h\(2 * r - w)q\(-r) 0 \(-r) \(-r)v\(2 * r - h)q0 \(-r) \(r) \(-r)z"
+}
+func both(_ p: String) -> String { "~\(p)|-\(p)" }
+
+let car = "M6.3 4.8Q6.8 4 8 4h8q1.2 0 1.7.8L19.5 10.5 21 12v6h-1.5v2h-3v-2h-9v2h-3v-2H3v-6l1.5-1.5z"
+let eye = "M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12z"
+let bookmark = "M6 3.500h12v17l-6-4.500-6 4.500z"
+let warning = "+M12 2q1 0 1.600 1L23 19q1 2.500-1.500 2.500h-19Q0 21.500 1 19L10.400 3Q11 2 12 2z|xM12 9v5M12 17.700h.01"
+let wheel = "-\(C(12, 12, 9))|-\(C(12, 12, 2.5))|-M3 11.500h6.500M14.500 11.500H21M12 14.500V21"
+let driver = "+\(C(12, 7.5, 4.7))|+M3.500 21.500c0-5.500 3.500-8 8.500-8s8.500 2.500 8.500 8z"
+let gpu = "-\(R(2.5, 6, 19, 11, 2))|-\(C(9, 11.5, 2.8))|-M15.500 9.500h2.500M15.500 13.500h2.500M6 17v3M11 17v3"
+let info = "+\(C(12, 12, 10))|xM12 11.500v5.500M12 7.300h.01"
+let device = "+\(R(2, 5, 20, 14, 3))|o\(C(12, 12, 4))|+\(C(12, 12, 2))"
+let reset = "-M4 12a8 8 0 1 0 2.500-5.800M3.500 3v4.500H8|+\(C(12, 12, 1.9))"
+let pair = "-M10 14a4.500 4.500 0 0 0 6.500 0l3-3a4.500 4.500 0 0 0-6.500-6.500L12 5.500M14 10a4.500 4.500 0 0 0-6.500 0l-3 3a4.500 4.500 0 0 0 6.500 6.500l1-1"
+let enter = "M20 5v6a3 3 0 0 1-3 3H5M9 9.500 4.500 14 9 18.500"
+let wifiArcs = ["M3 10a13 13 0 0 1 18 0", "M6.500 14a8 8 0 0 1 11 0"], wifiDot = C(12, 18.3, 1.7)
+let cellBars = ["M4 19v-3", "M9.300 19v-6", "M14.600 19V9", "M20 19V5"]
+func wifi(_ level: Int) -> String {
+  "\(level > 0 ? "+" : "~")\(wifiDot)|\(level > 1 ? "-" : "^")\(wifiArcs[1])|\(level > 2 ? "-" : "^")\(wifiArcs[0])"
+}
+func cell(_ level: Int) -> String { cellBars.enumerated().map { ($0.offset < level ? "-" : "^") + $0.element }.joined(separator: "|") }
+
+let white = 0xFFFFFF, green = 0x40DC78, orange = 0xFF9B3F, red = 0xFF3B4E
+
+enum Crop {
+  case tight  // to what is drawn
+  case box(Double, Double, Double, Double)  // x, y, width, height
+}
+let round = Crop.box(1.7, 1.7, 20.6, 20.6)  // spins, so its center stays put
+let road = "~M9 3h6l5 18H4z|-M9 3 4 21M15 3l5 18M12 6v2M12 11v2.500M12 17v3"
+
+let icons: [(String, String, Int, Crop)] = [
+  ("wheel_solid", "-\(C(12, 12, 9))|-\(C(12, 12, 8.4))|+M3.500 11Q12 8.500 20.500 11L20 13.200Q15.500 13.500 14 20.500h-4Q8.500 13.500 4 13.200z", white, round),
+  ("wheel", wheel, white, round), ("wheel_green", wheel, green, round),
+  // where dm_person.png has the head and shoulders, so the ring around it fits
+  ("driver", driver, white, .box(-1.42, -5.17, 26.67, 26.67)),
+  ("driver_green", driver, green, .tight), ("driver_orange", driver, orange, .tight),
+  ("car", "\(both(car))|-M5 11.500h14M7.500 14.800h1M15.500 14.800h1", white, .tight),
+  // one road in three pieces, lit from far to near
+  ("distance_1", road, white, .box(2, 2, 20, 20.0 / 3)), ("distance_2", road, white, .box(2, 2 + 20.0 / 3, 20, 20.0 / 3)),
+  ("distance_3", road, white, .box(2, 2 + 40.0 / 3, 20, 20.0 / 3)),
+  ("speed", "~M5 19a9.500 9.500 0 1 1 14 0z|-M5 19a9.500 9.500 0 1 1 14 0M12 14l4.500-5", white, .tight),
+  ("turn_left", "~\(C(12, 12, 10))|+M11.500 6 5.500 12l6 6v-4h7v-4h-7z", white, .tight),
+  ("blind_spot_left", "-\(R(13, 4, 7, 16, 3))|-M9 8a6 6 0 0 0 0 8M5.500 5.500a10 10 0 0 0 0 13", white, .tight),
+  ("slowing", "+M9.500 3h5v9H20l-8 9.500L4 12h5.500z", white, .tight),
+  ("bookmark", "\(both(bookmark))|-M12 7v5M9.500 9.500h5", white, .tight),
+  ("bookmark_fill", "+\(bookmark)|-\(bookmark)|xM12 7v5M9.500 9.500h5", white, .tight),
+  ("phone", "\(both(R(6.5, 2.5, 11, 19, 2.5)))|XM4 3l17 18|-M4 3l17 18", white, .tight),
+  ("eye", "+\(eye)|o\(C(12, 12, 3.8))|+\(C(12, 12, 1.8))", white, .tight),
+  ("gpu", gpu, white, .tight), ("gpu_green", gpu, green, .tight), ("gpu_orange", gpu, orange, .tight),
+
+  ("look", "+\(C(4.5, 12, 3.4))|+\(C(12, 12, 3.4))|+\(C(19.5, 12, 3.4))", white, .tight),
+  ("bell", "+M5 10a7 7 0 0 1 14 0v5l2 3.500H3L5 15z|+M9 20h6a3 3 0 0 1-6 0z", white, .tight),
+  ("device", device, white, .tight),
+  ("home", "+M12 2.500 1.500 12H5v9h5v-6h4v6h5v-9h3.500z", white, .tight),
+  ("back", "-M15 4.500 7.500 12l7.500 7.500", white, .tight), ("next", "-M9 5l7 7-7 7", white, .tight),
+  ("check", "+\(C(12, 12, 10))|xM7.500 12.500l3 3 6-6.500", white, .tight),
+  ("close", "+\(C(12, 12, 10))|xM8.500 8.500l7 7M15.500 8.500l-7 7", white, .tight),
+  ("question", "+\(C(12, 12, 10))|xM9 9.500a3 3 0 1 1 4.200 2.700Q12 12.800 12 14.300M12 17.300h.01", white, .tight),
+  ("info_green", info, green, .tight),
+  ("warning_orange", warning, orange, .tight), ("warning_red", warning, red, .tight),
+
+  ("wifi_none", wifi(0), white, .tight), ("wifi_low", wifi(1), white, .tight), ("wifi_medium", wifi(2), white, .tight),
+  ("wifi_full", wifi(3), white, .tight), ("wifi_off", "\(wifi(3))|XM4 3l17 18|-M4 3l17 18", white, .tight),
+  ("cell_none", cell(0), white, .tight), ("cell_low", cell(1), white, .tight), ("cell_medium", cell(2), white, .tight),
+  ("cell_high", cell(3), white, .tight), ("cell_full", cell(4), white, .tight), ("cell_green", cell(4), green, .tight),
+  ("hotspot", "+\(C(12, 12, 2))|-M8 8a5.600 5.600 0 0 0 0 8M16 8a5.600 5.600 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14", white, .tight),
+  ("lock", "-\(R(5, 10.5, 14, 10, 2))|-M8 10.500v-3a4 4 0 0 1 8 0v3", white, .tight),
+  ("trash", "-M6 6.500 7 20.500h10l1-14|-M4 6.500h16M9 6V3.500h6V6M10 10.500v6M14 10.500v6", white, .tight),
+
+  ("restart", "-M20 12a8 8 0 1 1-2.500-5.800M20.500 3v4.500H16", white, .tight),
+  ("power", "-M12 3v8M7 6a8 8 0 1 0 10 0", white, .tight),
+  ("update", "-M12 3v12M7 10.500l5 5 5-5M4 20.500h16", white, .tight),
+  ("up_to_date", "-\(C(12, 12, 9))|-M8 12.500l3 3 5.500-6", white, .tight),
+  ("reset", reset, white, .tight), ("reset_red", reset, red, .tight),
+  ("uninstall", "-M12 15V3M7 8l5-5 5 5M3 14v7h18v-7", white, .tight),
+  ("camera", "-M3 7.500h4L8.500 5h7L17 7.500h4v12H3z|-\(C(12, 13, 3.5))", white, .tight),
+  ("microphone", "-\(R(9, 3, 6, 11, 3))|-M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3.500M9 21.500h6", white, .tight),
+  ("calibrate", "-\(C(12, 12, 7.5))|-M12 2v5M12 17v5M2 12h5M17 12h5", white, .tight),
+  ("pair", pair, white, .tight), ("pair_green", pair, green, .tight),
+  ("ssh", "+\(R(1.5, 3.5, 21, 17, 3))|xM6.500 9l3.500 3-3.500 3M12.500 15.500h5", white, .tight),
+  ("usb", "-M12 21V4M9 6.500 12 3l3 3.500M12 17.500 7 14v-4M12 14l5-3V8|+\(C(7, 9, 1.7))|+M15.300 5h3.400v3.400h-3.400z", white, .tight),
+
+  ("backspace", "+M8.500 4.500H20Q22 4.500 22 6.500v11q0 2-2 2H8.500L1.500 12z|xM11.500 9l6 6M17.500 9l-6 6", white, .tight),
+  ("shift", "+M12 2.500 2 13h5.500v8h9v-8H22z", white, .tight), ("shift_off", "%M12 2.500 2 13h5.500v8h9v-8H22z", white, .tight),
+  ("caps_lock", "+M12 1.500 2.500 11H8v5.500h8V11h5.500zM8 18.800h8V22H8z", white, .tight),
+  ("enter", "-\(enter)", white, .tight), ("enter_off", "^\(enter)", white, .tight),
+]
+
+let widths: [Character: Double] = ["-": 2.1, "^": 2.1, "=": 4, "x": 2.1, "X": 5.6]
+
+for (name, art, color, crop) in icons {
+  let side = Int(32 * SCALE), offset = 6.0  // room around the grid
+  let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                               isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: side * 4, bitsPerPixel: 32)!
+  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
+  for part in art.split(separator: "|") {
+    let kind = part.first!, path = part.dropFirst()
+    let style = widths[kind].map { "fill='none' stroke='#fff' stroke-width='\($0)' stroke-linecap='round' stroke-linejoin='round'" } ?? "fill='#fff'"
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='\(side)' height='\(side)' viewBox='\(-offset) \(-offset) 32 32'><path d='\(path)' \(style)/></svg>"
+    let layer = NSImage(data: svg.data(using: .utf8)!)!
+    layer.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: "xXo".contains(kind) ? .destinationOut : .sourceOver,
+               fraction: "~^".contains(kind) ? 0.3 : kind == "%" ? 0.55 : 1)
+  }
+  NSGraphicsContext.current!.flushGraphics()
+
+  let source = image.bitmapData!
+  func alpha(_ x: Int, _ y: Int) -> UInt8 { source[y * image.bytesPerRow + x * 4 + 3] }
+  var x0 = side, y0 = side, x1 = 0, y1 = 0
+  switch crop {
+  case .tight:
+    for y in 0..<side { for x in 0..<side where alpha(x, y) > 8 { x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1) } }
+  case let .box(x, y, w, h):
+    (x0, y0) = (Int(((x + offset) * SCALE).rounded()), Int(((y + offset) * SCALE).rounded()))
+    (x1, y1) = (x0 + Int((w * SCALE).rounded()), y0 + Int((h * SCALE).rounded()))
+  }
+
+  // the same color everywhere, even where it's see-through, so scaling adds no dark edges
+  let out = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: x1 - x0, pixelsHigh: y1 - y0, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                             colorSpaceName: .deviceRGB, bitmapFormat: .alphaNonpremultiplied, bytesPerRow: (x1 - x0) * 4, bitsPerPixel: 32)!
+  for y in y0..<y1 { for x in x0..<x1 {
+    let p = out.bitmapData! + (y - y0) * out.bytesPerRow + (x - x0) * 4
+    (p[0], p[1], p[2], p[3]) = (UInt8(color >> 16), UInt8(color >> 8 & 255), UInt8(color & 255), alpha(x, y))
+  } }
+  try! out.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(name).png"))
+}

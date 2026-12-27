@@ -138,10 +138,10 @@ class EsimProfileButton(BigButton):
 
     self._profile = profile
 
-    self._cell_full_txt = gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 48, 36)
+    self._cell_full_txt = gui_app.texture("icons_mypilot/cell_full.png", 48, 36)
     self._comma_txt = gui_app.texture("icons_mici/settings/comma_icon.png", 36, 36) if profile.is_comma else None
 
-    self._delete_btn = RowAction(self._on_delete, icon=gui_app.texture("icons_mici/settings/network/new/trash.png", 25, 30), red=True)
+    self._delete_btn = RowAction(self._on_delete, icon=gui_app.texture("icons_mypilot/trash.png", 25, 30), red=True)
     self._rename_btn = RowAction(self._on_rename, text="Aa") if not profile.is_comma else None
     self._delete_btn.set_enabled(lambda: not self._locked and not self._cellular_manager.busy and self._show_delete_btn)
     if self._rename_btn:
@@ -174,7 +174,7 @@ class EsimProfileButton(BigButton):
     gui_app.push_widget(dlg)
 
   def _on_delete(self):
-    icon = gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64)
+    icon = gui_app.texture("icons_mypilot/trash.png", 54, 64)
     gui_app.push_widget(BigConfirmationDialog("Slide to delete", icon, self._delete_profile, red=True))
 
   def _delete_profile(self):

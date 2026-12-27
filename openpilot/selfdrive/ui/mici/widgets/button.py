@@ -7,8 +7,9 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets.scroller import DO_ZOOM
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
+from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.common.filter_simple import BounceFilter
-from openpilot.selfdrive.ui.mici.theme import draw_card, draw_dots, draw_switch, theme, with_alpha
+from openpilot.selfdrive.ui.mici.theme import draw_card, draw_switch, theme, with_alpha
 
 if TYPE_CHECKING:
   from openpilot.common.params import Params
@@ -32,7 +33,21 @@ ROW_ICON_SIZE = 44
 ROW_ACTION_SIZE = 60
 CARD_INSET = 6
 DISABLED_ALPHA = 0.45
-ACTION_RED = rl.Color(255, 105, 115, 255)
+ACTION_RED = rl.Color(255, 59, 78, 255)
+NUMBER_WIDTH, NUMBER_BAR_HEIGHT = 42, 46
+
+
+def draw_number_bar(x: float, center_y: float, count: int, selected: int, alpha: float = 1.0):
+  """which of a few options is selected, one number each"""
+  t = theme()
+  y = center_y - NUMBER_BAR_HEIGHT / 2
+  draw_card(rl.Rectangle(x, y, count * NUMBER_WIDTH, NUMBER_BAR_HEIGHT), with_alpha(t.card_pressed, alpha), NUMBER_BAR_HEIGHT / 2)
+  draw_card(rl.Rectangle(x + selected * NUMBER_WIDTH + 3, y + 3, NUMBER_WIDTH - 6, NUMBER_BAR_HEIGHT - 6), with_alpha(t.accent, alpha), NUMBER_WIDTH / 2)
+  font = gui_app.font(FontWeight.BOLD)
+  for i in range(count):
+    size = measure_text_cached(font, str(i + 1), 26)
+    pos = rl.Vector2(x + (i + 0.5) * NUMBER_WIDTH - size.x / 2, center_y - size.y / 2)
+    rl.draw_text_ex(font, str(i + 1), pos, 26, 0, with_alpha(t.on_accent if i == selected else t.sub, alpha))
 
 
 class ScrollState(Enum):
@@ -244,9 +259,8 @@ class BigButton(BaseButton):
       rl.draw_texture_pro(icon, rl.Rectangle(0, 0, icon.width, icon.height), rl.Rectangle(x + ROW_ICON_SIZE / 2, center_y, width, height),
                           rl.Vector2(width / 2, height / 2), rotation, rl.Color(255, 255, 255, int(255 * 0.9 * alpha)))
     elif self._click_callback:
-      color = with_alpha(theme().sub, alpha)
-      for y in (center_y - 11, center_y + 11):
-        rl.draw_line_ex(rl.Vector2(x + 12, center_y), rl.Vector2(x + 2, y), 4, color)
+      icon = gui_app.texture("icons_mypilot/next.png", 14, 24)
+      rl.draw_texture_ex(icon, rl.Vector2(x + 14 - icon.width, center_y - icon.height / 2), 0.0, 1.0, with_alpha(theme().sub, alpha))
 
   def _layout_row(self) -> tuple[float, float, float]:
     trailing = self._row_trailing_width()
@@ -414,9 +428,13 @@ class RowAction(Widget):
 
   def _render(self, rect: rl.Rectangle):
     alpha = 1.0 if self.enabled else DISABLED_ALPHA
-    color = with_alpha(ACTION_RED if self._red else LABEL_COLOR, alpha)
+    color = with_alpha(LABEL_COLOR, alpha)
     center = rl.Vector2(rect.x + rect.width / 2, rect.y + rect.height / 2)
-    rl.draw_circle_v(center, ROW_ACTION_SIZE / 2, with_alpha(theme().sub, (0.45 if self.is_pressed else 0.2) * alpha))
+    if self._red:
+      fill = with_alpha(ACTION_RED, (0.6 if self.is_pressed else 1.0) * alpha)
+    else:
+      fill = with_alpha(theme().sub, (0.45 if self.is_pressed else 0.2) * alpha)
+    rl.draw_circle_v(center, ROW_ACTION_SIZE / 2, fill)
     if self._icon is not None:
       rl.draw_texture_ex(self._icon, rl.Vector2(center.x - self._icon.width / 2, center.y - self._icon.height / 2), 0.0, 1.0, color)
     else:
@@ -460,31 +478,36 @@ class BigMultiToggle(BigToggle):
     assert len(options) > 0
     self._options = options
     self._select_callback = select_callback
+    self._bar_x = 0.0
 
     self.set_value(self._options[0])
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     super()._handle_mouse_release(mouse_pos)
     cur_idx = self._options.index(self.value)
-    new_idx = (cur_idx + 1) % len(self._options)
+    number = math.floor((mouse_pos.x - self._bar_x) / NUMBER_WIDTH)
+    # tap a number to pick it, or anywhere else for the next one
+    new_idx = number if 0 <= number < len(self._options) else (cur_idx + 1) % len(self._options)
     self.set_value(self._options[new_idx])
     if self._select_callback:
       self._select_callback(self.value)
 
   def _row_trailing_width(self) -> int:
-    return 14
+    return NUMBER_WIDTH * len(self._options)
 
   def _row_value_color(self) -> rl.Color:
     return theme().accent
 
   def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
-    draw_dots(x, center_y, len(self._options), self._options.index(self.value), alpha)
+    self._bar_x = x
+    draw_number_bar(x, center_y, len(self._options), self._options.index(self.value), alpha)
 
   def _draw_content(self, btn_y: float):
     # don't draw the switch from BigToggle
     BigButton._draw_content(self, btn_y)
-    draw_dots(self._rect.x + self._rect.width - 36, btn_y + self._rect.height / 2, len(self._options), self._options.index(self.value),
-              1.0 if self.enabled else DISABLED_ALPHA)
+    self._bar_x = self._rect.x + self._rect.width - 30 - NUMBER_WIDTH * len(self._options)
+    draw_number_bar(self._bar_x, btn_y + self._rect.height - 53, len(self._options), self._options.index(self.value),
+                    1.0 if self.enabled else DISABLED_ALPHA)
 
 
 class GreyBigButton(BigButton):
@@ -529,10 +552,8 @@ class GreyBigButton(BigButton):
 
 
 class BigPillButton(BigButton):
-  THEMED = False
-
-  def __init__(self, *args, green: bool = False, disabled_background: bool = False, **kwargs):
-    self._green = green
+  """The main button of a page"""
+  def __init__(self, *args, disabled_background: bool = False, **kwargs):
     self._disabled_background = disabled_background
     super().__init__(*args, **kwargs)
 
@@ -540,30 +561,22 @@ class BigPillButton(BigButton):
     self._label.set_alignment(TextAlignment.CENTER)
     self._label.set_alignment_vertical(TextAlignmentVertical.MIDDLE)
 
-  def _load_images(self):
-    if self._green:
-      self._txt_default_bg = gui_app.texture("icons_mici/setup/start_button.png", 402, 180)
-      self._txt_pressed_bg = gui_app.texture("icons_mici/setup/start_button_pressed.png", 402, 180)
-    else:
-      self._txt_default_bg = gui_app.texture("icons_mici/setup/continue.png", 402, 180)
-      self._txt_pressed_bg = gui_app.texture("icons_mici/setup/continue_pressed.png", 402, 180)
-    self._txt_disabled_bg = gui_app.texture("icons_mici/setup/continue_disabled.png", 402, 180)
-
-  def set_green(self, green: bool):
-    if self._green != green:
-      self._green = green
-      self._load_images()
-
   def _update_label_layout(self):
     # Don't change label text size
     pass
 
-  def _handle_background(self) -> tuple[rl.Texture, float, float, float]:
-    txt_bg, btn_x, btn_y, scale = super()._handle_background()
-
-    if self._disabled_background:
-      txt_bg = self._txt_disabled_bg
-    return txt_bg, btn_x, btn_y, scale
+  def _render(self, _):
+    t = theme()
+    _, btn_x, btn_y, scale = self._handle_background()
+    if self._disabled_background or not self.enabled:
+      fill, text = t.card, with_alpha(LABEL_COLOR, DISABLED_ALPHA)
+    else:
+      fill, text = with_alpha(t.accent, 0.7 if self.is_pressed else 1.0), t.on_accent
+    inset = (CARD_INSET + 12) * scale
+    height = self._rect.height * scale - 2 * inset
+    draw_card(rl.Rectangle(btn_x + CARD_INSET, btn_y + inset, self._rect.width * scale - 2 * CARD_INSET, height), fill, height / 2)
+    self._label.set_color(text)
+    self._label.render(self._rect)
 
 
 class BigMultiParamToggle(BigMultiToggle):

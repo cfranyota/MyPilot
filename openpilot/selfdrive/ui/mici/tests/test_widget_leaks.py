@@ -75,7 +75,7 @@ class TestWidgetLeaks(OpenpilotTestCase):
       lambda: MiciTrainingGuide(lambda: None),
       lambda: MiciOnboardingWindow(lambda: None),
       lambda: BigDialog("test", "test"),
-      lambda: BigConfirmationDialog("test", gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64), lambda: None),
+      lambda: BigConfirmationDialog("test", gui_app.texture("icons_mypilot/trash.png", 54, 64), lambda: None),
       lambda: BigInputDialog("test"),
       lambda: MiciFccModal(text="test"),
       # tici

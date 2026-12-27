@@ -16,11 +16,11 @@ class EsimNetworkButton(BigButton):
   def __init__(self, cellular_manager: CellularManager, *, description: str = ""):
     self._cellular_manager = cellular_manager
     self._cell_icons = {
-      NetworkStrength.unknown: gui_app.texture("icons_mici/settings/network/cell_strength_none.png", 64, 47),
-      NetworkStrength.poor: gui_app.texture("icons_mici/settings/network/cell_strength_low.png", 64, 47),
-      NetworkStrength.moderate: gui_app.texture("icons_mici/settings/network/cell_strength_medium.png", 64, 47),
-      NetworkStrength.good: gui_app.texture("icons_mici/settings/network/cell_strength_high.png", 64, 47),
-      NetworkStrength.great: gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 64, 47),
+      NetworkStrength.unknown: gui_app.texture("icons_mypilot/cell_none.png", 64, 47),
+      NetworkStrength.poor: gui_app.texture("icons_mypilot/cell_low.png", 64, 47),
+      NetworkStrength.moderate: gui_app.texture("icons_mypilot/cell_medium.png", 64, 47),
+      NetworkStrength.good: gui_app.texture("icons_mypilot/cell_high.png", 64, 47),
+      NetworkStrength.great: gui_app.texture("icons_mypilot/cell_full.png", 64, 47),
     }
     super().__init__("eSIM", "Loading...", self._cell_icons[NetworkStrength.unknown], scroll=True, description=description)
 
@@ -56,13 +56,13 @@ class EsimNetworkButton(BigButton):
 class WifiNetworkButton(BigButton):
   def __init__(self, wifi_manager: WifiManager, *, description: str = ""):
     self._wifi_manager = wifi_manager
-    self._lock_txt = gui_app.texture("icons_mici/settings/network/new/lock.png", 28, 36)
+    self._lock_txt = gui_app.texture("icons_mypilot/lock.png", 28, 36)
     self._draw_lock = False
 
-    self._wifi_slash_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_slash.png", 64, 56)
-    self._wifi_low_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_low.png", 64, 47)
-    self._wifi_medium_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_medium.png", 64, 47)
-    self._wifi_full_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_full.png", 64, 47)
+    self._wifi_slash_txt = gui_app.texture("icons_mypilot/wifi_off.png", 64, 56)
+    self._wifi_low_txt = gui_app.texture("icons_mypilot/wifi_low.png", 64, 47)
+    self._wifi_medium_txt = gui_app.texture("icons_mypilot/wifi_medium.png", 64, 47)
+    self._wifi_full_txt = gui_app.texture("icons_mypilot/wifi_full.png", 64, 47)
 
     super().__init__("Wi-Fi", "Not connected", self._wifi_slash_txt, scroll=True, description=description)
 

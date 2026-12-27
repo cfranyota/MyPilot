@@ -1,5 +1,3 @@
-import raylib_nb as rl
-
 from openpilot.selfdrive.ui.mici.layouts.settings.alerts import AlertsLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.developer import DeveloperLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import DeviceLayoutMici
@@ -9,20 +7,8 @@ from openpilot.selfdrive.ui.mici.layouts.settings.look import LookLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.network.network_layout import NetworkLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.software import SoftwareLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.steering import SteeringLayoutMici
-from openpilot.selfdrive.ui.mici.theme import THEMES
 from openpilot.selfdrive.ui.mici.widgets.menu import MenuGrid, texture_icon
 from openpilot.system.ui.lib.application import gui_app
-
-
-def _draw_look_icon(x: float, y: float, _color: rl.Color):
-  # one dot per theme
-  for i, t in enumerate(THEMES):
-    rl.draw_circle_v(rl.Vector2(x + 9 + i * 23, y), 9, t.accent)
-
-
-def _draw_home_icon(x: float, y: float, color: rl.Color):
-  rl.draw_triangle(rl.Vector2(x + 19, y - 18), rl.Vector2(x, y), rl.Vector2(x + 38, y), color)
-  rl.draw_rectangle_rec(rl.Rectangle(x + 6, y, 26, 17), color)
 
 
 class SettingsLayout(MenuGrid):
@@ -30,15 +16,15 @@ class SettingsLayout(MenuGrid):
     super().__init__()
     self._device_panel = DeviceLayoutMici(NetworkLayoutMici(), SoftwareLayoutMici(), DeveloperLayoutMici(), FirehoseLayout())
     self._panels = {
-      "Drive": (DrivingLayoutMici(), texture_icon("icons_mici/longitudinal/speed_dial.png", 44, 38)),
-      "Steer": (SteeringLayoutMici(), texture_icon("icons_mici/wheel.png", 40, 40)),
-      "Look": (LookLayoutMici(), _draw_look_icon),
-      "Alerts": (AlertsLayoutMici(), texture_icon("icons_mici/alerts_bell.png", 40, 40)),
-      "Device": (self._device_panel, texture_icon("icons_mici/settings/device_icon.png", 48, 39)),
+      "Drive": (DrivingLayoutMici(), texture_icon("icons_mypilot/speed.png")),
+      "Steer": (SteeringLayoutMici(), texture_icon("icons_mypilot/wheel.png")),
+      "Look": (LookLayoutMici(), texture_icon("icons_mypilot/look.png")),
+      "Alerts": (AlertsLayoutMici(), texture_icon("icons_mypilot/bell.png")),
+      "Device": (self._device_panel, texture_icon("icons_mypilot/device.png")),
     }
     for title, (panel, draw_icon) in self._panels.items():
       self.add_tile(title, draw_icon, lambda p=panel: gui_app.push_widget(p))
-    self.add_tile("Home", _draw_home_icon, self.dismiss, quiet=True)
+    self.add_tile("Home", texture_icon("icons_mypilot/home.png"), self.dismiss, quiet=True)
 
   def show_pairing(self):
     gui_app.push_widget(self)

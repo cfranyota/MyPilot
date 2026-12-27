@@ -13,6 +13,7 @@ class Road:
   detail: str
   tunnel: bool
   bridge: bool
+  name: str = ''
 
 
 def fields(data: bytes):
@@ -129,5 +130,5 @@ def decode_roads(data: bytes) -> list[Road]:
       kind = properties.get('kind', '')
       if kind in ('highway', 'major_road', 'minor_road', 'other'):
         roads.extend(Road(points / extent, kind, properties.get('kind_detail', ''), properties.get('is_tunnel') is True,
-                          properties.get('is_bridge') is True) for points in decode_lines(geometry))
+                          properties.get('is_bridge') is True, properties.get('name') or '') for points in decode_lines(geometry))
   return roads

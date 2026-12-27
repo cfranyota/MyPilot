@@ -11,9 +11,9 @@ from openpilot.selfdrive.ui.widgets.ssh_key import SshKeyFetcher
 
 class AlphaLongConfirmPage(ListPanel):
   def __init__(self, on_confirm: Callable[[], None]):
-    super().__init__("Caution", gui_app.texture("icons_mici/setup/warning.png", 64, 64))
+    super().__init__("Caution", gui_app.texture("icons_mypilot/warning_orange.png", 64, 64))
 
-    icon = gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", 64, 64)
+    icon = gui_app.texture("icons_mypilot/check.png", 64, 64)
     enable_btn = BigButton("Enable", "Slide to confirm")
     enable_btn.set_click_callback(lambda: gui_app.push_widget(
       BigConfirmationDialog("Slide to\nenable", icon, lambda: self.dismiss(on_confirm))))
@@ -58,7 +58,7 @@ class DeveloperLayoutMici(ListPanel):
         return
       gui_app.push_widget(dlg)
 
-    txt_ssh = gui_app.texture("icons_mici/settings/developer/ssh.png", 56, 64)
+    txt_ssh = gui_app.texture("icons_mypilot/ssh.png", 56, 64)
     github_username = ui_state.params.get("GithubUsername") or ""
     self._ssh_keys_btn = BigButton("SSH keys", "Not set" if not github_username else github_username, icon=txt_ssh,
                                    description="Grant SSH access to all public keys in your GitHub settings. Only enter your own username.")

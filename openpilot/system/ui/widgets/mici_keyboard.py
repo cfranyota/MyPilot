@@ -5,6 +5,7 @@ from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, M
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 from openpilot.common.filter_simple import BounceFilter, FirstOrderFilter
+from openpilot.selfdrive.ui.mici.theme import theme, with_alpha
 
 CHAR_FONT_SIZE = 42
 CHAR_NEAR_FONT_SIZE = CHAR_FONT_SIZE * 2
@@ -119,6 +120,7 @@ class IconKey(Key):
     self._icon = gui_app.texture(icon, *size)
 
   def _render(self, _):
+    color = with_alpha(theme().accent, self._color.a / 255)
     scale = np.interp(self._size_filter.x, [CHAR_FONT_SIZE, CHAR_NEAR_FONT_SIZE], [1, 1.5])
 
     if self._vertical_align == "center":
@@ -126,13 +128,13 @@ class IconKey(Key):
                               self._rect.y + (self._rect.height - self._icon.height * scale) / 2,
                               self._icon.width * scale, self._icon.height * scale)
       src_rec = rl.Rectangle(0, 0, self._icon.width, self._icon.height)
-      rl.draw_texture_pro(self._icon, src_rec, dest_rec, rl.Vector2(0, 0), 0, self._color)
+      rl.draw_texture_pro(self._icon, src_rec, dest_rec, rl.Vector2(0, 0), 0, color)
 
     elif self._vertical_align == "bottom":
       dest_rec = rl.Rectangle(self._rect.x + (self._rect.width - self._icon.width * scale) / 2, self._rect.y,
                               self._icon.width * scale, self._icon.height * scale)
       src_rec = rl.Rectangle(0, 0, self._icon.width, self._icon.height)
-      rl.draw_texture_pro(self._icon, src_rec, dest_rec, rl.Vector2(0, 0), 0, self._color)
+      rl.draw_texture_pro(self._icon, src_rec, dest_rec, rl.Vector2(0, 0), 0, color)
 
     if DEBUG:
       rl.draw_circle(int(self._rect.x), int(self._rect.y), 5, rl.RED)  # Debug: draw circle around key
@@ -174,7 +176,7 @@ class MiciKeyboard(Widget):
 
     # control keys
     self._space_key = IconKey("icons_mici/settings/keyboard/space.png", char=" ", vertical_align="bottom", icon_size=(43, 14))
-    self._caps_key = IconKey("icons_mici/settings/keyboard/caps_lower.png", icon_size=(38, 33))
+    self._caps_key = IconKey("icons_mypilot/shift_off.png", icon_size=(38, 33))
     # these two are in different places on some layouts
     self._123_key, self._123_key2 = SmallKey("123"), SmallKey("123")
     self._abc_key = SmallKey("abc")
@@ -290,14 +292,14 @@ class MiciKeyboard(Widget):
     self._set_keys(self._upper_keys if cycle else self._lower_keys)
     if not cycle:
       self._caps_state = CapsState.LOWER
-      self._caps_key.set_icon("icons_mici/settings/keyboard/caps_lower.png", icon_size=(38, 33))
+      self._caps_key.set_icon("icons_mypilot/shift_off.png", icon_size=(38, 33))
     else:
       if self._caps_state == CapsState.LOWER:
         self._caps_state = CapsState.UPPER
-        self._caps_key.set_icon("icons_mici/settings/keyboard/caps_upper.png", icon_size=(38, 33))
+        self._caps_key.set_icon("icons_mypilot/shift.png", icon_size=(38, 33))
       elif self._caps_state == CapsState.UPPER:
         self._caps_state = CapsState.LOCK
-        self._caps_key.set_icon("icons_mici/settings/keyboard/caps_lock.png", icon_size=(39, 38))
+        self._caps_key.set_icon("icons_mypilot/caps_lock.png", icon_size=(39, 38))
       else:
         self._set_uppercase(False)
 

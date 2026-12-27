@@ -43,11 +43,11 @@ class WifiIcon(Widget):
     super().__init__()
     self.set_rect(rl.Rectangle(0, 0, 48 + 5, 36 + 5))
 
-    self._wifi_slash_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_slash.png", 48, 42)
-    self._wifi_low_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_low.png", 48, 36)
-    self._wifi_medium_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_medium.png", 48, 36)
-    self._wifi_full_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_full.png", 48, 36)
-    self._lock_txt = gui_app.texture("icons_mici/settings/network/new/lock.png", 21, 27)
+    self._wifi_slash_txt = gui_app.texture("icons_mypilot/wifi_off.png", 48, 42)
+    self._wifi_low_txt = gui_app.texture("icons_mypilot/wifi_low.png", 48, 36)
+    self._wifi_medium_txt = gui_app.texture("icons_mypilot/wifi_medium.png", 48, 36)
+    self._wifi_full_txt = gui_app.texture("icons_mypilot/wifi_full.png", 48, 36)
+    self._lock_txt = gui_app.texture("icons_mypilot/lock.png", 21, 27)
 
     self._network: Network = network
     self._network_missing = False  # if network disappeared from scan results
@@ -213,8 +213,8 @@ class WifiButton(BigButton):
 class ForgetButton(RowAction):
   def __init__(self, forget_network: Callable):
     super().__init__(lambda: gui_app.push_widget(BigConfirmationDialog(
-      "Slide to forget", gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64), forget_network, red=True)),
-      icon=gui_app.texture("icons_mici/settings/network/new/trash.png", 25, 30), red=True)
+      "Slide to forget", gui_app.texture("icons_mypilot/trash.png", 54, 64), forget_network, red=True)),
+      icon=gui_app.texture("icons_mypilot/trash.png", 25, 30), red=True)
 
 
 class ScanningButton(BigButton):

@@ -112,11 +112,11 @@ class HudRenderer(Widget):
     self._torque_bar = TorqueBar()
     self._blind_spot_indicators = BlindSpotIndicators()
 
-    self._txt_wheel: rl.Texture = gui_app.texture('icons_mici/wheel.png', WHEEL_SIZE, WHEEL_SIZE)
-    self._txt_wheel_highlight = glow_highlight_texture('icons_mici/wheel.png', WHEEL_SIZE)
-    self._txt_chestnut: rl.Texture = gui_app.texture('icons_mici/chestnut.png', 48, 36)
-    self._txt_chestnut_green: rl.Texture = gui_app.texture('icons_mici/chestnut_green.png', 48, 36)
-    self._txt_chestnut_orange: rl.Texture = gui_app.texture('icons_mici/chestnut_orange.png', 61, 36)
+    self._txt_wheel: rl.Texture = gui_app.texture('icons_mypilot/wheel.png', WHEEL_SIZE, WHEEL_SIZE)
+    self._txt_wheel_highlight = glow_highlight_texture('icons_mypilot/wheel.png', WHEEL_SIZE)
+    self._txt_chestnut: rl.Texture = gui_app.texture('icons_mypilot/gpu.png', 48, 36)
+    self._txt_chestnut_green: rl.Texture = gui_app.texture('icons_mypilot/gpu_green.png', 48, 36)
+    self._txt_chestnut_orange: rl.Texture = gui_app.texture('icons_mypilot/gpu_orange.png', 61, 36)
     self._chestnut_icon: rl.Texture | None = None
     self._status = StatusFade(0.1)
     self._wheel_critical_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)

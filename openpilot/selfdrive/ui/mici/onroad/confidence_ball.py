@@ -30,8 +30,9 @@ def draw_circle_gradient(center_x: float, center_y: float, radius: float,
 
 
 class ConfidenceBall(Widget):
-  def __init__(self):
+  def __init__(self, radius: float = 15):
     super().__init__()
+    self._radius = radius
     self._confidence_filter = FirstOrderFilter(0.0, 0.5, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
     self._alpha = 1.0
@@ -51,7 +52,6 @@ class ConfidenceBall(Widget):
     if alpha < 1e-2:
       return
 
-    status_dot_radius = 15
     dot_x, dot_height = rect.x + rect.width / 2, rect.y + rect.height / 2
 
     # confidence zones while engaged, top and bottom gradient colors
@@ -67,9 +67,9 @@ class ConfidenceBall(Widget):
     top_dot_color, bottom_dot_color = (self._status.color({UIStatus.ENGAGED: e, UIStatus.OVERRIDE: o, UIStatus.DISENGAGED: d, **mads})
                                        for e, o, d in zip(engaged, override, disengaged, strict=True))
 
-    draw_circle_gradient(dot_x, dot_height, status_dot_radius,
+    draw_circle_gradient(dot_x, dot_height, self._radius,
                          top_dot_color, bottom_dot_color, alpha)
     # MADS: a ring while only steering or only cruise is on
     partial = self._status.weight(UIStatus.LAT_ONLY) + self._status.weight(UIStatus.LONG_ONLY)
     if partial > 1e-2:
-      rl.draw_circle_v(rl.Vector2(dot_x, dot_height), status_dot_radius - 5, with_alpha(rl.BLACK, partial * alpha))
+      rl.draw_circle_v(rl.Vector2(dot_x, dot_height), self._radius * 2 / 3, with_alpha(rl.BLACK, partial * alpha))

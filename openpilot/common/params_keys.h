@@ -145,6 +145,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Version", {PERSISTENT, STRING}},
 
     // --- MyPilot --- //
+    {"DrawnDrivingView", {PERSISTENT, BOOL, "1"}},  // a drawn road instead of the camera
     {"MyPilotTheme", {PERSISTENT, INT, "0"}},  // index into THEMES in selfdrive/ui/mici/theme.py
 
     // --- ported from sunnypilot --- //

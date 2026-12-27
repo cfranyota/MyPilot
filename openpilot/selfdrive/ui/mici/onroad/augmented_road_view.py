@@ -6,6 +6,7 @@ from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
 from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
+from openpilot.selfdrive.ui.mici.onroad.drawn_view import DrawnView
 from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
 from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
@@ -57,8 +58,8 @@ class BookmarkIcon(Widget):
   def __init__(self, bookmark_callback):
     super().__init__()
     self._bookmark_callback = bookmark_callback
-    self._icon = gui_app.texture("icons_mici/onroad/bookmark.png", 180, 180)
-    self._filled_icon = gui_app.texture("icons_mici/onroad/bookmark_fill.png", 180, 180)
+    self._icon = gui_app.texture("icons_mypilot/bookmark.png", 180, 180)
+    self._filled_icon = gui_app.texture("icons_mypilot/bookmark_fill.png", 180, 180)
     self._offset_filter = BounceFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._active_alpha = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
 
@@ -182,6 +183,7 @@ class AugmentedRoadView(CameraView):
 
     self._navigation = NavigationPanel()
     self._model_renderer = ModelRenderer()
+    self._drawn_view = DrawnView()
     self._hud_renderer = HudRenderer()
     self._long_indicator = LongIndicator()
     self._alert_renderer = AlertRenderer()
@@ -240,6 +242,10 @@ class AugmentedRoadView(CameraView):
       self._render_left_panel(False)
       return
 
+    if ui_state.drawn_driving_view:
+      self._render_drawn()
+      return
+
     self._switch_stream_if_needed(ui_state.sm)
 
     # Update calibration before rendering
@@ -283,12 +289,7 @@ class AugmentedRoadView(CameraView):
     self._hud_renderer.set_compact(show_navigation)
     # critical alerts show a warning icon where the torque bar is
     self._hud_renderer.set_torque_bar_hidden(alert_to_render is not None and alert_to_render.status == log.SelfdriveState.AlertStatus.critical)
-    showing = alert_to_render is not None and not not_animating_out
-    event = alert_to_render.alert_type.split('/')[0] if showing else ''
-    warning = showing and event not in UNCOLORED_ALERTS and (alert_to_render.status != log.SelfdriveState.AlertStatus.normal or
-                                                             alert_to_render.visual_alert == VisualAlert.steerRequired)
-    self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
-    self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
+    showing, warning = self._update_alert_icons(alert_to_render, not_animating_out)
     self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
     self._alert_renderer.render(self._content_rect)
     self._hud_renderer.render(self._content_rect)
@@ -319,6 +320,32 @@ class AugmentedRoadView(CameraView):
     if show_navigation:
       self._navigation.render(rl.Rectangle(self._content_rect.x + self._content_rect.width, self.rect.y, PANEL_WIDTH, self.rect.height))
 
+    self._bookmark_icon.render(self.rect)
+
+  def _update_alert_icons(self, alert_to_render, not_animating_out: bool) -> tuple[bool, bool]:
+    """Set up the wheel and driver icons for an alert. Returns if one is showing, and if it's a warning."""
+    showing = alert_to_render is not None and not not_animating_out
+    event = alert_to_render.alert_type.split('/')[0] if showing else ''
+    warning = showing and event not in UNCOLORED_ALERTS and (alert_to_render.status != log.SelfdriveState.AlertStatus.normal or
+                                                             alert_to_render.visual_alert == VisualAlert.steerRequired)
+    self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
+    self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
+    return showing, warning
+
+  def _render_drawn(self):
+    self._content_rect = self.rect
+    rl.begin_scissor_mode(int(self.rect.x), int(self.rect.y), int(self.rect.width), int(self.rect.height))
+    alert_to_render, not_animating_out = self._alert_renderer.will_render()
+    self._drawn_view.set_show_hud(alert_to_render is None)
+    self._drawn_view.render(self.rect)
+    showing, _ = self._update_alert_icons(alert_to_render, not_animating_out)
+    self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
+    self._alert_renderer.render(self.rect)
+    if alert_to_render is not None:
+      self._status_border.set_alert_status(alert_to_render.status if showing else None)
+      self._status_border.render(self.rect)
+      self._render_left_panel(False)
+    rl.end_scissor_mode()
     self._bookmark_icon.render(self.rect)
 
   def _render_offroad_text(self, rect: rl.Rectangle):

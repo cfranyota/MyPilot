@@ -59,8 +59,8 @@ class PrimeManagementScroller(NavScroller):
 
     can_claim_trial = ui_state.prime_state.can_claim_prime_trial()
 
-    self._prime_icon = gui_app.texture("icons_mici/settings/device/green_cell.png", 64, 64)
-    self._phone_icon = gui_app.texture("icons_mici/settings/device/phone.png", 85, 64)
+    self._prime_icon = gui_app.texture("icons_mypilot/cell_green.png", 64, 64)
+    self._phone_icon = gui_app.texture("icons_mypilot/pair.png", 85, 64)
     self._prime_adverts = [
       QR(self._get_prime_url()),
       GreyBigButton(
@@ -123,7 +123,7 @@ class PrimeScroller(NavScroller):
       self._scroller.add_widgets([
         self._qr,
         GreyBigButton("finish setup", "scan QR code or visit connect.comma.ai",
-                      gui_app.texture("icons_mici/settings/device/green_settings.png", 64, 64)),
+                      gui_app.texture("icons_mypilot/pair_green.png", 64, 64)),
         GreyBigButton("", "connect lets you review recent driving footage and bookmark events."),
       ])
 

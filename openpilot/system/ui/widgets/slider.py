@@ -1,4 +1,3 @@
-import abc
 from collections.abc import Callable
 
 import raylib_nb as rl
@@ -7,24 +6,24 @@ from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignme
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.common.filter_simple import FirstOrderFilter, BounceFilter
+from openpilot.selfdrive.ui.mici.theme import theme, with_alpha
 
 
-class SliderBase(Widget, abc.ABC):
+class SliderBase(Widget):
   HORIZONTAL_PADDING = 8
   CONFIRM_DELAY = 0.2
   PRESSED_SCALE = 1.07
 
-  _bg_txt: rl.Texture
-  _circle_bg_txt: rl.Texture
-  _circle_bg_pressed_txt: rl.Texture
-  _circle_arrow_txt: rl.Texture
-
-  def __init__(self, title: str, confirm_callback: Callable | None = None, shimmer_offset: float = 0.0):
+  def __init__(self, title: str, height: int, icon: rl.Texture, confirm_callback: Callable | None = None, shimmer_offset: float = 0.0):
     super().__init__()
     self._confirm_callback = confirm_callback
     self._shimmer_offset = shimmer_offset
 
-    self._load_assets()
+    self._track_width, self._circle_size = 520, height
+    self.set_rect(rl.Rectangle(0, 0, self._track_width + self.HORIZONTAL_PADDING * 2, height))
+    self._icon_txt = icon
+    self._hint_txt = gui_app.texture("icons_mypilot/back.png", 36, round(height * 0.24))
+    self._fill_color, self._on_fill_color = theme().accent, theme().on_accent
 
     self._drag_threshold = -self._rect.width // 2
 
@@ -43,10 +42,6 @@ class SliderBase(Widget, abc.ABC):
     self._label = self._child(UnifiedLabel(title, font_size=36, font_weight=FontWeight.SEMI_BOLD, text_color=rl.WHITE,
                                            alignment=TextAlignment.RIGHT,
                                            alignment_vertical=TextAlignmentVertical.MIDDLE, line_height=0.9, shimmer=True))
-
-  @abc.abstractmethod
-  def _load_assets(self):
-    ...
 
   @property
   def confirmed(self) -> bool:
@@ -72,7 +67,7 @@ class SliderBase(Widget, abc.ABC):
 
   @property
   def slider_percentage(self):
-    activated_pos = -self._bg_txt.width + self._circle_bg_txt.width
+    activated_pos = -self._track_width + self._circle_size
     return min(max(-self._scroll_x_circle_filter.x / abs(activated_pos), 0.0), 1.0)
 
   def _on_confirm(self):
@@ -85,9 +80,9 @@ class SliderBase(Widget, abc.ABC):
     if mouse_event.left_pressed:
       # touch rect goes to the padding
       circle_button_rect = rl.Rectangle(
-        self._rect.x + (self._rect.width - self._circle_bg_txt.width) + self._scroll_x_circle_filter.x - self.HORIZONTAL_PADDING * 2,
+        self._rect.x + (self._rect.width - self._circle_size) + self._scroll_x_circle_filter.x - self.HORIZONTAL_PADDING * 2,
         self._rect.y,
-        self._circle_bg_txt.width + self.HORIZONTAL_PADDING * 2,
+        self._circle_size + self.HORIZONTAL_PADDING * 2,
         self._rect.height,
       )
       if rl.check_collision_point_rec(rl.Vector2(mouse_event.pos.x, mouse_event.pos.y), circle_button_rect):
@@ -108,7 +103,7 @@ class SliderBase(Widget, abc.ABC):
   def _update_state(self):
     super()._update_state()
     # TODO: this math can probably be cleaned up to remove duplicate stuff
-    activated_pos = int(-self._bg_txt.width + self._circle_bg_txt.width)
+    activated_pos = int(-self._track_width + self._circle_size)
     self._scroll_x_circle = max(min(self._scroll_x_circle, 0), activated_pos)
 
     if self.confirmed:
@@ -128,75 +123,52 @@ class SliderBase(Widget, abc.ABC):
       # not activated yet, keep movement 1:1
       self._scroll_x_circle_filter.x = self._scroll_x_circle
 
-  def _arrow_color(self, color: rl.Color) -> rl.Color:
-    return color
-
-  def _draw_background(self, x: float, y: float, color: rl.Color):
-    rl.draw_texture_ex(self._bg_txt, rl.Vector2(x, y), 0.0, 1.0, color)
-
-  def _draw_circle(self, x: float, y: float, scale: float, pressed: bool, color: rl.Color):
-    rl.draw_texture_ex(self._circle_bg_pressed_txt if pressed else self._circle_bg_txt, rl.Vector2(x, y), 0.0, scale, color)
+  def _draw_track(self, x: float, y: float, alpha: float, hint_alpha: float):
+    """Outline, with arrows at the end to slide to"""
+    line = 5
+    # raylib draws the outline outside the rectangle
+    rl.draw_rectangle_rounded_lines_ex(rl.Rectangle(x + line, y + line, self._track_width - 2 * line, self._circle_size - 2 * line), 1.0, 20, line,
+                                       with_alpha(self._fill_color, alpha))
+    for i, strength in enumerate((0.7, 0.35)):
+      hint_pos = rl.Vector2(x + self._circle_size * 0.19 + i * 20, y + (self._circle_size - self._hint_txt.height) / 2)
+      rl.draw_texture_ex(self._hint_txt, hint_pos, 0.0, 1.0, with_alpha(self._fill_color, strength * hint_alpha))
 
   def _render(self, _):
-    white = rl.Color(255, 255, 255, int(255 * self._opacity_filter.x))
+    alpha = self._opacity_filter.x
+    track_x = self._rect.x + (self._rect.width - self._track_width) / 2
+    track_y = self._rect.y + (self._rect.height - self._circle_size) / 2
+    label_alpha = (1.0 - self.slider_percentage) * alpha
+    self._draw_track(track_x, track_y, alpha, label_alpha)
 
-    bg_txt_x = self._rect.x + (self._rect.width - self._bg_txt.width) / 2
-    bg_txt_y = self._rect.y + (self._rect.height - self._bg_txt.height) / 2
-    self._draw_background(bg_txt_x, bg_txt_y, white)
-
-    btn_x = bg_txt_x + self._bg_txt.width - self._circle_bg_txt.width + self._scroll_x_circle_filter.x
-    btn_y = self._rect.y + (self._rect.height - self._circle_bg_txt.height) / 2
-
-    label_alpha = int(255 * (1.0 - self.slider_percentage) * self._opacity_filter.x)
-    if label_alpha > 0:
-      self._label.set_text_color(rl.Color(255, 255, 255, label_alpha))
+    if label_alpha > 1 / 255:
+      self._label.set_text_color(rl.Color(255, 255, 255, int(255 * label_alpha)))
       label_rect = rl.Rectangle(
         self._rect.x + 20,
         self._rect.y,
-        self._rect.width - self._circle_bg_txt.width - 20 * 2.5,
+        self._rect.width - self._circle_size - 20 * 2.5,
         self._rect.height,
       )
       self._label.render(label_rect)
 
-    # circle and arrow with grow animation
+    # circle and icon with grow animation
     circle_pressed = self._is_dragging_circle or self.confirmed or (self._circle_press_time is not None and rl.get_time() - self._circle_press_time < 0.075)
     scale = self._circle_scale_filter.update(self.PRESSED_SCALE if circle_pressed else 1.0)
-    scaled_btn_x = btn_x + (self._circle_bg_txt.width * (1 - scale)) / 2
-    scaled_btn_y = btn_y + (self._circle_bg_txt.height * (1 - scale)) / 2
-    self._draw_circle(scaled_btn_x, scaled_btn_y, scale, circle_pressed, white)
-
-    arrow_x = btn_x + (self._circle_bg_txt.width - self._circle_arrow_txt.width) / 2
-    arrow_y = scaled_btn_y + (self._circle_bg_txt.height - self._circle_arrow_txt.height) / 2
-    rl.draw_texture_ex(self._circle_arrow_txt, rl.Vector2(arrow_x, arrow_y), 0.0, 1.0, self._arrow_color(white))
+    center = rl.Vector2(track_x + self._track_width - self._circle_size / 2 + self._scroll_x_circle_filter.x, track_y + self._circle_size / 2)
+    rl.draw_circle_v(center, self._circle_size * 0.37 * scale, with_alpha(self._fill_color, (0.8 if circle_pressed else 1.0) * alpha))
+    icon_pos = rl.Vector2(center.x - self._icon_txt.width / 2, center.y - self._icon_txt.height / 2)
+    rl.draw_texture_ex(self._icon_txt, icon_pos, 0.0, 1.0, with_alpha(self._on_fill_color, alpha))
 
 
 class LargerSlider(SliderBase):
-  def __init__(self, title: str, confirm_callback: Callable | None = None, green: bool = True, shimmer_offset: float = 0.0):
-    self._green = green
-    super().__init__(title, confirm_callback=confirm_callback, shimmer_offset=shimmer_offset)
-
-  def _load_assets(self):
-    self.set_rect(rl.Rectangle(0, 0, 520 + self.HORIZONTAL_PADDING * 2, 115))
-
-    self._bg_txt = gui_app.texture("icons_mici/setup/small_slider/slider_bg_larger.png", 520, 115)
-    circle_fn = "slider_green_rounded_rectangle" if self._green else "slider_black_rounded_rectangle"
-    self._circle_bg_txt = gui_app.texture(f"icons_mici/setup/small_slider/{circle_fn}.png", 180, 115)
-    self._circle_bg_pressed_txt = gui_app.texture(f"icons_mici/setup/small_slider/{circle_fn}_pressed.png", 180, 115)
-    self._circle_arrow_txt = gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 55)
+  def __init__(self, title: str, confirm_callback: Callable | None = None, quiet: bool = False, shimmer_offset: float = 0.0):
+    super().__init__(title, 115, gui_app.texture("icons_mypilot/back.png", 40, 40), confirm_callback=confirm_callback, shimmer_offset=shimmer_offset)
+    if quiet:
+      self._fill_color = theme().sub
 
 
 class BigSlider(SliderBase):
   def __init__(self, title: str, icon: rl.Texture, confirm_callback: Callable | None = None):
-    self._icon = icon
-    super().__init__(title, confirm_callback=confirm_callback)
+    super().__init__(title, 180, icon, confirm_callback=confirm_callback)
     self._label.set_font_size(48)
     self._label.set_font_weight(FontWeight.DISPLAY)
     self._label.set_line_height(0.875)
-
-  def _load_assets(self):
-    self.set_rect(rl.Rectangle(0, 0, 520 + self.HORIZONTAL_PADDING * 2, 180))
-
-    self._bg_txt = gui_app.texture("icons_mici/buttons/slider_bg.png", 520, 180)
-    self._circle_bg_txt = gui_app.texture("icons_mici/buttons/button_circle.png", 180, 180)
-    self._circle_bg_pressed_txt = gui_app.texture("icons_mici/buttons/button_circle_pressed.png", 180, 180)
-    self._circle_arrow_txt = self._icon

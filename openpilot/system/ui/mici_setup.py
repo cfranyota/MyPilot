@@ -27,7 +27,8 @@ from openpilot.system.ui.widgets.scroller import NavScroller, ITEM_SPACING
 from openpilot.system.ui.widgets.slider import LargerSlider
 from openpilot.selfdrive.ui.mici.layouts.settings.network import WifiNetworkButton
 from openpilot.selfdrive.ui.mici.layouts.settings.network.wifi_ui import WifiUIMici
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigInputDialog, BigConfirmationCircleButton
+from openpilot.selfdrive.ui.mici.theme import draw_card, theme, with_alpha
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigInputDialog, BigConfirmationButton
 from openpilot.selfdrive.ui.mici.widgets.button import GreyBigButton, BigPillButton
 
 NetworkType = log.DeviceState.NetworkType
@@ -104,25 +105,19 @@ class StartPage(Widget):
   def __init__(self):
     super().__init__()
 
-    self._title = UnifiedLabel("start", 64, text_color=rl.Color(255, 255, 255, int(255 * 0.9)),
+    self._title = UnifiedLabel("start", 64, text_color=theme().on_accent,
                                font_weight=FontWeight.DISPLAY, alignment=TextAlignment.CENTER,
                                alignment_vertical=TextAlignmentVertical.MIDDLE)
 
-    self._start_bg_txt = gui_app.texture("icons_mici/setup/start_button.png", 500, 224, keep_aspect_ratio=False)
-    self._start_bg_pressed_txt = gui_app.texture("icons_mici/setup/start_button_pressed.png", 500, 224, keep_aspect_ratio=False)
     self._scale_filter = BounceFilter(1.0, 0.1, 1 / gui_app.target_fps)
     self._click_delay = 0.075
 
   def _render(self, rect: rl.Rectangle):
     scale = self._scale_filter.update(1.07 if self.is_pressed else 1.0)
-    base_draw_x = rect.x + (rect.width - self._start_bg_txt.width) / 2
-    base_draw_y = rect.y + (rect.height - self._start_bg_txt.height) / 2
-    draw_x = base_draw_x + (self._start_bg_txt.width * (1 - scale)) / 2
-    draw_y = base_draw_y + (self._start_bg_txt.height * (1 - scale)) / 2
-    texture = self._start_bg_pressed_txt if self.is_pressed else self._start_bg_txt
-    rl.draw_texture_ex(texture, rl.Vector2(draw_x, draw_y), 0, scale, rl.WHITE)
-
-    self._title.render(rl.Rectangle(rect.x, rect.y + (draw_y - base_draw_y), rect.width, rect.height))
+    width, height = 480 * scale, 200 * scale
+    draw_card(rl.Rectangle(rect.x + (rect.width - width) / 2, rect.y + (rect.height - height) / 2, width, height),
+              with_alpha(theme().accent, 0.7 if self.is_pressed else 1.0), height / 2)
+    self._title.render(rect)
 
 
 class SoftwareSelectionPage(NavWidget):
@@ -132,7 +127,7 @@ class SoftwareSelectionPage(NavWidget):
 
     self._openpilot_slider = self._child(LargerSlider("slide to install\nopenpilot", use_openpilot_callback))
     self._openpilot_slider.set_enabled(lambda: self.enabled and not self.is_dismissing)
-    self._custom_software_slider = self._child(LargerSlider("slide to install\ncustom software", use_custom_software_callback, green=False, shimmer_offset=0.4))
+    self._custom_software_slider = self._child(LargerSlider("slide to install\ncustom software", use_custom_software_callback, quiet=True, shimmer_offset=0.4))
     self._custom_software_slider.set_enabled(lambda: self.enabled and not self.is_dismissing)
 
   def show_event(self):
@@ -179,12 +174,12 @@ class CustomSoftwareWarningPage(NavScroller):
 
     self._scroller.add_widgets([
       GreyBigButton("caution: installing\n3rd party software", "swipe down to go back",
-                    gui_app.texture("icons_mici/setup/warning.png", 64, 58)),
+                    gui_app.texture("icons_mypilot/warning_orange.png", 64, 58)),
       GreyBigButton("", "• It has not been tested by comma."),
       GreyBigButton("", "• It may not comply with safety standards."),
       GreyBigButton("", "• It may damage your device and/or vehicle."),
       GreyBigButton("how to restore to a\nfactory state later", "https://flash.comma.ai",
-                    gui_app.texture("icons_mici/setup/restore.png", 64, 64)),
+                    gui_app.texture("icons_mypilot/reset.png", 64, 64)),
       self._continue_button,
     ])
 
@@ -231,7 +226,7 @@ class DownloadingPage(NavWidget):
 
 class FailedPage(NavScroller):
   def __init__(self, retry_callback: Callable | None, title: str = "download failed",
-               description: str | None = None, icon: str = "icons_mici/setup/warning.png"):
+               description: str | None = None, icon: str = "icons_mypilot/warning_orange.png"):
     super().__init__()
     self.set_back_callback(retry_callback)
 
@@ -242,7 +237,7 @@ class FailedPage(NavScroller):
       GreyBigButton(title, description or "swipe down to go\nback and try again",
                     gui_app.texture(icon, 64, 58)),
       self._reason_card,
-      BigConfirmationCircleButton("reboot\ndevice", gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70),
+      BigConfirmationButton("reboot\ndevice", "Restart", gui_app.texture("icons_mypilot/restart.png", 64, 70),
                                   HARDWARE.reboot, exit_on_confirm=False),
     ])
 
@@ -266,7 +261,7 @@ class NetworkSetupPageBase(NavScroller):
     self._wifi_ui = WifiUIMici(self._wifi_manager)
 
     self._connect_button = GreyBigButton("connect to\ninternet", "swipe down to go back",
-                                         gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56, flip_x=True))
+                                         gui_app.texture("icons_mypilot/back.png", 64, 56, flip_x=True))
     self._connect_button.set_visible(not disable_connect_hint)
 
     self._wifi_button = WifiNetworkButton(self._wifi_manager)
@@ -286,7 +281,7 @@ class NetworkSetupPageBase(NavScroller):
 
     self._waiting_button = BigPillButton("connect to\ncontinue", disabled_background=True)
     self._waiting_button.set_click_callback(on_waiting_click)
-    self._continue_button = BigPillButton("install openpilot", green=True)
+    self._continue_button = BigPillButton("install openpilot")
     self._continue_button.set_click_callback(lambda: continue_callback(self._custom_software))
 
     self._scroller.add_widgets([
@@ -369,7 +364,6 @@ class NetworkSetupPageBase(NavScroller):
   def set_custom_software(self, custom_software: bool):
     self._custom_software = custom_software
     self._continue_button.set_text("install openpilot" if not custom_software else "choose software")
-    self._continue_button.set_green(not custom_software)
 
   def _update_state(self):
     super()._update_state()
@@ -415,7 +409,7 @@ class Setup(Widget):
 
     self._software_selection_page = SoftwareSelectionPage(self._push_network_setup, lambda: gui_app.push_widget(self._custom_software_warning_page))
 
-    self._download_failed_page = FailedPage(self._pop_to_software_selection, icon="icons_mici/setup/red_warning.png")
+    self._download_failed_page = FailedPage(self._pop_to_software_selection, icon="icons_mypilot/warning_red.png")
 
     self._custom_software_warning_page = CustomSoftwareWarningPage(lambda: self._push_network_setup(True), self._pop_to_software_selection)
 

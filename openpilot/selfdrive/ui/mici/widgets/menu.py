@@ -26,6 +26,7 @@ class BackColumn(Widget):
     super().__init__()
     self.set_click_callback(on_back)
     self._icon = icon
+    self._txt_back = gui_app.texture("icons_mypilot/back.png", 38, 38)
     # long names get smaller to fit on one line
     width = measure_text_cached(gui_app.font(FontWeight.BOLD), title, TITLE_SIZE).x
     size = min(TITLE_SIZE, int(TITLE_SIZE * (PANEL_COLUMN_WIDTH - 8) / max(width, 1)))
@@ -35,10 +36,7 @@ class BackColumn(Widget):
   def _render(self, rect: rl.Rectangle):
     color = with_alpha(theme().accent, 0.6 if self.is_pressed else 1.0)
     x, y = rect.x + rect.width / 2, rect.y + 46
-    tip = rl.Vector2(x - 9, y)
-    for end_y in (y - 16, y + 16):
-      rl.draw_line_ex(tip, rl.Vector2(x + 7, end_y), 6, color)
-    rl.draw_circle_v(tip, 3, color)
+    rl.draw_texture_ex(self._txt_back, rl.Vector2(x - self._txt_back.width / 2, y - self._txt_back.height / 2), 0.0, 1.0, color)
     if self._icon is not None:
       scale = min(ROW_ICON_SIZE / max(self._icon.width, self._icon.height), 1.0)
       icon_pos = rl.Vector2(x - self._icon.width * scale / 2, rect.y + rect.height / 2 + 8 - self._icon.height * scale / 2)
@@ -80,7 +78,7 @@ class MenuTile(Widget):
     t = theme()
     if self.is_pressed or not self._quiet:
       draw_card(rect, t.card_pressed if self.is_pressed else t.card, 24)
-    self._draw_icon(rect.x + 16, rect.y + 32, t.sub if self._quiet else t.accent)
+    self._draw_icon(rect.x + 16, rect.y + 34, t.sub if self._quiet else t.accent)
     self._label.render(rl.Rectangle(rect.x + 16, rect.y + rect.height - 52, rect.width - 20, 42))
 
 
@@ -104,7 +102,7 @@ class MenuGrid(NavWidget):
       tile.render(rl.Rectangle(rect.x + GRID_GAP + column * (width + GRID_GAP), rect.y + GRID_GAP + row * (height + GRID_GAP), width, height))
 
 
-def texture_icon(path: str, width: int, height: int) -> Callable[[float, float, rl.Color], None]:
+def texture_icon(path: str, size: int = 42) -> Callable[[float, float, rl.Color], None]:
   """A white icon tinted with the theme, centered vertically on y"""
-  texture = gui_app.texture(path, width, height)
+  texture = gui_app.texture(path, size, size)
   return lambda x, y, color: rl.draw_texture_ex(texture, rl.Vector2(x, y - texture.height / 2), 0.0, 1.0, color)

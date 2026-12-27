@@ -52,8 +52,8 @@ class CheckUpdateButton(BigButton):
   DOWNLOAD_UPDATE = "SIGHUP"
 
   def __init__(self):
-    self._txt_update_icon = gui_app.texture("icons_mici/settings/device/update.png", 64, 75)
-    self._txt_up_to_date_icon = gui_app.texture("icons_mici/settings/device/up_to_date.png", 64, 64)
+    self._txt_update_icon = gui_app.texture("icons_mypilot/update.png", 64, 75)
+    self._txt_up_to_date_icon = gui_app.texture("icons_mypilot/up_to_date.png", 64, 64)
     super().__init__("Check for update", "", self._txt_update_icon)
 
     self._waiting_for_updater_t: float | None = None
@@ -167,7 +167,7 @@ class CheckUpdateButton(BigButton):
 
 class InstallUpdateButton(BigButton):
   def __init__(self):
-    super().__init__("Install now", "", gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70))
+    super().__init__("Install now", "", gui_app.texture("icons_mypilot/restart.png", 64, 70))
     self.set_visible(lambda: ui_state.is_offroad() and ui_state.params.get_bool("UpdateAvailable"))
 
   def _update_state(self):
@@ -204,7 +204,7 @@ class BranchSelectPage(ListPanel):
         branches.insert(0, b)
 
     current_target = params.get("UpdaterTargetBranch") or ""
-    check_icon = gui_app.texture("icons_mici/settings/device/up_to_date.png", 64, 64)
+    check_icon = gui_app.texture("icons_mypilot/check.png", 64, 64)
 
     buttons = []
     for branch in branches:
@@ -250,10 +250,10 @@ class SoftwareLayoutMici(ListPanel):
       ui_state.params.put_bool("DoUninstall", True, block=True)
 
     uninstall_openpilot_btn = EngagedConfirmationButton("Uninstall", "uninstall",
-                                                        gui_app.texture("icons_mici/settings/device/uninstall.png", 64, 64),
+                                                        gui_app.texture("icons_mypilot/uninstall.png", 64, 64),
                                                         uninstall_openpilot_callback, exit_on_confirm=False,
                                                         description="Remove openpilot from this device.",
-                                                        description_icon=gui_app.texture("icons_mici/setup/factory_reset.png", 64, 64))
+                                                        description_icon=gui_app.texture("icons_mypilot/reset.png", 64, 64))
 
     check_update_btn = CheckUpdateButton()
     self.add_rows([

@@ -14,13 +14,13 @@ class LongIndicator(Widget):
     super().__init__()
     if small:
       # fits a 70px tall cell of the side rail
-      self._icons = [(self._texture('car', 28, 22), 20), (self._texture('distance_1', 20, 5), 38),
-                     (self._texture('distance_2', 25, 6), 47), (self._texture('distance_3', 30, 6), 57)]
-      self._txt_speed_dial, self._dial_pos = self._texture('speed_dial', 36, 31), (0, 35)
+      self._icons = [(self._texture('car', 28, 22), 18), (self._texture('distance_1', 30, 10), 38),
+                     (self._texture('distance_2', 30, 10), 48), (self._texture('distance_3', 30, 10), 58)]
+      self._txt_speed_dial, self._dial_pos = self._texture('speed', 36, 31), (0, 35)
     else:
-      self._icons = [(self._texture('car', 40, 31), 96), (self._texture('distance_1', 33, 8), 123),
-                     (self._texture('distance_2', 40, 9), 138), (self._texture('distance_3', 48, 10), 155)]
-      self._txt_speed_dial, self._dial_pos = self._texture('speed_dial', 56, 48), (-2, 120)
+      self._icons = [(self._texture('car', 40, 31), 96), (self._texture('distance_1', 45, 15), 124),
+                     (self._texture('distance_2', 45, 15), 139), (self._texture('distance_3', 45, 15), 154)]
+      self._txt_speed_dial, self._dial_pos = self._texture('speed', 56, 48), (-2, 120)
     self._lit_filters = [FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps) for _ in self._icons]
     self._alpha_filter = FirstOrderFilter(np.zeros(2), 0.05, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
@@ -28,7 +28,7 @@ class LongIndicator(Widget):
 
   @staticmethod
   def _texture(name: str, width: int, height: int) -> rl.Texture:
-    return gui_app.texture(f'icons_mici/longitudinal/{name}.png', width, height, keep_aspect_ratio=False)
+    return gui_app.texture(f'icons_mypilot/{name}.png', width, height)
 
   def set_should_draw(self, should_draw: bool):
     self._should_draw = should_draw

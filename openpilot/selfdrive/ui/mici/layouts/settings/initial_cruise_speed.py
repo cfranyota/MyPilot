@@ -148,7 +148,7 @@ class InitialCruiseSpeedButton(BigButton):
     super().__init__("Initial max speed", " ", description="Max speed when engaging openpilot.\n" +
                                                            "If you are already driving faster, your current speed is used.\n" +
                                                            "Resume restores the previous max speed.",
-                     icon=gui_app.texture("icons_mici/longitudinal/speed_dial.png", 75, 64))
+                     icon=gui_app.texture("icons_mypilot/speed.png", 75, 64))
     self._picker = InitialCruiseSpeedPicker(self.refresh)
     self.set_click_callback(lambda: gui_app.push_widget(self._picker))
     self.refresh()

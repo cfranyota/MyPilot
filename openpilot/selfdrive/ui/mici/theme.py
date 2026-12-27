@@ -82,12 +82,3 @@ def draw_switch(x: float, y: float, width: float, height: float, checked: bool, 
     rl.draw_rectangle_rounded_lines_ex(rl.Rectangle(x + 3, y + 3, width - 6, height - 6), 1.0, 10, 3, with_alpha(t.sub, alpha))
   knob_x = x + width - radius if checked else x + radius
   rl.draw_circle_v(rl.Vector2(knob_x, y + radius), radius - 8, with_alpha(t.on_accent if checked else t.sub, alpha))
-
-
-def draw_dots(x: float, center_y: float, count: int, selected: int, alpha: float = 1.0):
-  """which of a few options is selected, one dot each"""
-  t = theme()
-  radius, step = 7, 21
-  for i in range(count):
-    y = center_y + (i - (count - 1) / 2) * step
-    rl.draw_circle_v(rl.Vector2(x + radius, y), radius, with_alpha(t.accent, alpha) if i == selected else with_alpha(t.sub, 0.33 * alpha))

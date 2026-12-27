@@ -26,7 +26,8 @@ class SlowingCue(Widget):
   """Down arrow while MyPilot is braking, with a car above it when that is for the car ahead"""
   def __init__(self):
     super().__init__()
-    self._txt_car = gui_app.texture('icons_mici/longitudinal/car.png', 28, 22, keep_aspect_ratio=False)
+    self._txt_car = gui_app.texture('icons_mypilot/car.png', 28, 22)
+    self._txt_arrow = gui_app.texture('icons_mypilot/slowing.png', 24, 26)
     self._slowing = False
     self._slowing_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._lead_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
@@ -53,13 +54,8 @@ class SlowingCue(Widget):
     self._draw_arrow(x, y, with_alpha(rl.WHITE, 0.2 * (self._alpha - slowing)))
     self._draw_arrow(x, y, with_alpha(SLOWING_COLOR, slowing))
 
-  @staticmethod
-  def _draw_arrow(x: float, y: float, color: rl.Color) -> None:
-    if color.a == 0:
-      return
-    # one solid shape, so a see-through arrow has no darker overlaps
-    rl.draw_rectangle_rec(rl.Rectangle(x - 3, y - 13, 6, 13), color)
-    rl.draw_triangle(rl.Vector2(x - 12, y), rl.Vector2(x, y + 13), rl.Vector2(x + 12, y), color)
+  def _draw_arrow(self, x: float, y: float, color: rl.Color) -> None:
+    rl.draw_texture_ex(self._txt_arrow, rl.Vector2(x - self._txt_arrow.width / 2, y - self._txt_arrow.height / 2), 0.0, 1.0, color)
 
 
 class SideRail(Widget):

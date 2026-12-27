@@ -43,12 +43,13 @@ NETWORK_TYPES = {
 class AlertsPill(Widget):
   ICON_OFFSET = 12
   COUNT_OFFSET = 40
+  COLOR = rl.Color(255, 155, 63, 255)
+  TEXT_COLOR = rl.Color(42, 20, 0, 255)
 
   def __init__(self):
     super().__init__()
     self.set_rect(rl.Rectangle(0, 0, 104, 52))
 
-    self._pill_bg_txt = gui_app.texture("icons_mici/alerts_pill.png", 104, 52)
     self._alert_count_callback: Callable[[], int] | None = None
     self._alert_icon_callback: Callable[[], rl.Texture | None] | None = None
 
@@ -60,18 +61,18 @@ class AlertsPill(Widget):
   def _render(self, _):
     alert_count = self._alert_count_callback() if self._alert_count_callback else 0
     if alert_count > 0:
-      pill_w, pill_h = self._pill_bg_txt.width, self._pill_bg_txt.height
-      rl.draw_texture_ex(self._pill_bg_txt, rl.Vector2(self.rect.x, self.rect.y), 0.0, 1.0, rl.WHITE)
+      pill_w, pill_h = self.rect.width, self.rect.height
+      draw_card(self.rect, self.COLOR, pill_h / 2)
 
       warning_txt = self._alert_icon_callback() if self._alert_icon_callback else None
       if warning_txt is not None:
         scale = 36 / max(warning_txt.width, warning_txt.height)
         warn_x = self.rect.x + self.ICON_OFFSET
         warn_y = self.rect.y + (pill_h - warning_txt.height * scale) / 2
-        rl.draw_texture_ex(warning_txt, rl.Vector2(warn_x, warn_y), 0.0, scale, rl.WHITE)
+        rl.draw_texture_ex(warning_txt, rl.Vector2(warn_x, warn_y), 0.0, scale, self.TEXT_COLOR)
 
       count_rect = rl.Rectangle(self.rect.x + self.COUNT_OFFSET, self.rect.y, pill_w - self.COUNT_OFFSET, pill_h)
-      gui_label(count_rect, str(alert_count), font_size=36,
+      gui_label(count_rect, str(alert_count), font_size=36, color=self.TEXT_COLOR,
                 alignment=TextAlignment.CENTER,
                 alignment_vertical=TextAlignmentVertical.MIDDLE)
 
@@ -83,17 +84,17 @@ class NetworkIcon(Widget):
     self._net_type = NetworkType.none
     self._net_strength = 0
 
-    self._wifi_slash_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_slash.png", 54, 47)
-    self._wifi_none_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_none.png", 54, 40)
-    self._wifi_low_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_low.png", 54, 40)
-    self._wifi_medium_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_medium.png", 54, 40)
-    self._wifi_full_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_full.png", 54, 40)
+    self._wifi_slash_txt = gui_app.texture("icons_mypilot/wifi_off.png", 54, 47)
+    self._wifi_none_txt = gui_app.texture("icons_mypilot/wifi_none.png", 54, 40)
+    self._wifi_low_txt = gui_app.texture("icons_mypilot/wifi_low.png", 54, 40)
+    self._wifi_medium_txt = gui_app.texture("icons_mypilot/wifi_medium.png", 54, 40)
+    self._wifi_full_txt = gui_app.texture("icons_mypilot/wifi_full.png", 54, 40)
 
-    self._cell_none_txt = gui_app.texture("icons_mici/settings/network/cell_strength_none.png", 60, 40)
-    self._cell_low_txt = gui_app.texture("icons_mici/settings/network/cell_strength_low.png", 60, 40)
-    self._cell_medium_txt = gui_app.texture("icons_mici/settings/network/cell_strength_medium.png", 60, 40)
-    self._cell_high_txt = gui_app.texture("icons_mici/settings/network/cell_strength_high.png", 60, 40)
-    self._cell_full_txt = gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 60, 40)
+    self._cell_none_txt = gui_app.texture("icons_mypilot/cell_none.png", 60, 40)
+    self._cell_low_txt = gui_app.texture("icons_mypilot/cell_low.png", 60, 40)
+    self._cell_medium_txt = gui_app.texture("icons_mypilot/cell_medium.png", 60, 40)
+    self._cell_high_txt = gui_app.texture("icons_mypilot/cell_high.png", 60, 40)
+    self._cell_full_txt = gui_app.texture("icons_mypilot/cell_full.png", 60, 40)
 
   def _update_state(self):
     device_state = ui_state.sm['deviceState']
@@ -165,11 +166,11 @@ class MiciHomeLayout(Widget):
 
     self._version_text = self._get_version_text()
 
-    self._usb_icon = IconWidget("icons_mici/usb.png", (62, 40))
-    self._chestnut_icon = IconWidget("icons_mici/chestnut_green.png", (54, 40))
-    self._chestnut_loading_icon = IconWidget("icons_mici/chestnut.png", (68, 40))
-    self._chestnut_failed_icon = IconWidget("icons_mici/chestnut_orange.png", (68, 40))
-    self._mic_icon = IconWidget("icons_mici/microphone.png", (32, 46))
+    self._usb_icon = IconWidget("icons_mypilot/usb.png", (28, 40))
+    self._chestnut_icon = IconWidget("icons_mypilot/gpu_green.png", (54, 40))
+    self._chestnut_loading_icon = IconWidget("icons_mypilot/gpu.png", (68, 40))
+    self._chestnut_failed_icon = IconWidget("icons_mypilot/gpu_orange.png", (68, 40))
+    self._mic_icon = IconWidget("icons_mypilot/microphone.png", (32, 46))
     self._body_icon = IconWidget("icons_mici/body.png", (54, 37))
 
     self._alerts_pill = AlertsPill()
