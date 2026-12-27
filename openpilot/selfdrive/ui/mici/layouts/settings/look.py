@@ -13,6 +13,7 @@ class LookLayoutMici(ListPanel):
     self._toggles = [
       BigParamControl("Drawn road", "DrawnDrivingView", toggle_callback=self._on_drawn_road,
                       description="Show a drawn road, a map and power while driving instead of the camera.\n" +
+                                  "The path is green to speed up or hold speed, and turns red to brake.\n" +
                                   "It only shows lanes and the car ahead. Power is an estimate."),
       BigParamControl("Blind spot display", "BlindSpot",
                       description="Show an icon when your car detects something in a blind spot.\n" +

@@ -13,7 +13,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.navigation.helpers import latest_gps_source
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
 from openpilot.selfdrive.ui.mici.onroad.drawn_map import EGO_X, EGO_Y, HEIGHT as MAP_HEIGHT, WIDTH as MAP_WIDTH, DrawnMap
-from openpilot.selfdrive.ui.mici.onroad.model_renderer import PATH_BRAKE_ACCEL, PATH_BRAKE_COLOR, ModelRenderer
+from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.mici.onroad.navigation import format_distance
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
@@ -50,9 +50,15 @@ CAR_WIDTH = 2.25  # m, with the mirrors and the margin of the picture
 MIN_CAR_SIZE = 28  # pixels, so a car far ahead is still easy to see
 CAR_BASE = 0.945  # where the tires touch the road in the picture
 ROAD_FADE = (0.62, 0.42)  # from the bottom, where the road is gone and where it's full
+PATH_START = 0.1  # from the bottom, behind the picture of your car
 SIDE_FADE = (0.13, 0.24)  # the same for the bottom of the lanes on the sides, to keep them off the text there
+# the path's color by planned acceleration, stronger the more it speeds up or slows down
+PATH_ACCELS = (-2.0, -1.2, -0.5, -0.15, 0.2, 1.0)  # m/s^2
+PATH_COLORS = tuple(rl.Color(*color) for color in (
+  (255, 36, 40, 165), (255, 110, 24, 145), (240, 200, 40, 115), (60, 205, 80, 75), (60, 205, 80, 75), (40, 220, 80, 135)))
 BRAKING_START, BRAKING_END = -0.8, -0.4  # m/s^2, the car doesn't report its brake lights
 BLINK_PERIOD = 0.7  # s
+MODEL_FREQ = 20  # Hz
 
 MAX_POWER, MAX_REGEN = 90.0, 45.0  # kW, the ends of the gauge
 ARC_RADIUS = 60
@@ -89,6 +95,7 @@ class DrawnRoad(ModelRenderer):
     self._blind_filters = [FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps) for _ in range(2)]
     self._blinker_filters = [FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps) for _ in range(2)]
     self._braking = False
+    self._accel_filter: FirstOrderFilter | None = None
     self._braking_filter = FirstOrderFilter(0.0, 0.05, 1 / gui_app.target_fps)
     # (x forward, y right, 1) to the screen
     self.set_transform(np.array([[CENTER_X, FOCAL, CENTER_X * CAMERA_DEPTH],
@@ -167,20 +174,40 @@ class DrawnRoad(ModelRenderer):
         color = with_alpha(own, prob) if i in (1, 2) else rl.Color(150, 152, 158, round(255 * prob ** 0.5))
         draw_polygon(self._rect, line.projected_points + offset, gradient=self._fade(color, side=i in (0, 3)))
 
+  def _planned_acceleration(self) -> np.ndarray:
+    """What the car is going to do along the path."""
+    accel = self._acceleration_x
+    if not len(accel) or not ui_state.sm.valid['longitudinalPlan']:
+      return accel
+    plan = ui_state.sm['longitudinalPlan']
+    if plan.shouldStop:
+      return np.full_like(accel, PATH_ACCELS[0])
+    if plan.longitudinalPlanSource != log.LongitudinalPlan.LongitudinalPlanSource.e2e:
+      # the set speed or a car ahead holds the car back more than the model does
+      return accel + (plan.aTarget - accel[0])
+    return accel
+
   def _update_path_gradient(self):
-    # only where it plans to brake
+    # green to red, the bottom is what it does now and further up is what it does next
+    accel = self._planned_acceleration()
+    if self._accel_filter is None or len(self._accel_filter.x) != len(accel):
+      self._accel_filter = FirstOrderFilter(accel, 0.2, 1 / MODEL_FREQ)
+    accel = self._accel_filter.update(accel)
     points = self._path.projected_points + self._draw_offset()
-    count = min(len(points) // 2, len(self._acceleration_x))
+    count = min(len(points) // 2, len(accel))
     y = 1 - (points[:count, 1] - self._rect.y) / self._rect.height
-    keep = np.flatnonzero((y >= 0) & (y <= 1))[::2]
-    brake = np.interp(-self._acceleration_x[:count], [-a for a in PATH_BRAKE_ACCEL], [0.0, 0.6]) * np.interp(y, ROAD_FADE[::-1], [1.0, 0.0])
-    self._path_gradient = Gradient((0.0, 1.0), (0.0, 0.0), [with_alpha(PATH_BRAKE_COLOR, float(brake[i])) for i in keep], y[keep].tolist())
+    keep = np.flatnonzero((y > PATH_START) & (y <= 1))[::2]
+    channels = [np.interp(accel[keep], PATH_ACCELS, values) for values in zip(*((c.r, c.g, c.b, c.a) for c in PATH_COLORS), strict=True)]
+    channels[3] = channels[3] * np.interp(y[keep], ROAD_FADE[::-1], [1.0, 0.0])
+    colors = [rl.Color(*(round(float(value)) for value in color)) for color in zip(*channels, strict=True)]
+    self._path_gradient = Gradient((0.0, 1.0), (0.0, 0.0), [rl.BLANK, rl.BLANK, *colors], [0.0, PATH_START, *y[keep].tolist()])
 
   def _draw_path(self):
-    braking = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY)
+    # only while it controls the gas and brakes
+    alpha = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY)
     colors = self._path_gradient.colors
-    if ui_state.has_longitudinal_control and braking > 1e-2 and len(colors) > 1 and any(c.a for c in colors) and self._path.projected_points.size:
-      faded = Gradient(self._path_gradient.start, self._path_gradient.end, [with_alpha(c, braking) for c in colors], self._path_gradient.stops)
+    if ui_state.has_longitudinal_control and alpha > 1e-2 and len(colors) > 1 and self._path.projected_points.size:
+      faded = Gradient(self._path_gradient.start, self._path_gradient.end, [with_alpha(c, alpha) for c in colors], self._path_gradient.stops)
       draw_polygon(self._rect, self._path.projected_points + self._draw_offset(), gradient=faded)
 
   def _draw_lead_indicator(self):
