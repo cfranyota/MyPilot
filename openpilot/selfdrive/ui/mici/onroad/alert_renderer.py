@@ -107,7 +107,6 @@ class AlertRenderer(Widget):
     self._cover_alert: Alert | None = None
 
     self._prev_alert: Alert | None = None
-    self._left_inset = 0.0
     self._text_gen_time = 0
     self._alert_text2_gen = ''
 
@@ -133,14 +132,8 @@ class AlertRenderer(Widget):
   def _load_icons(self):
     self._txt_turn_signal_left = gui_app.texture('icons_mypilot/turn_left.png', 104, 96)
     self._txt_turn_signal_right = gui_app.texture('icons_mypilot/turn_left.png', 104, 96, flip_x=True)
-    self._txt_blind_spot_left = gui_app.texture('icons_mypilot/blind_spot_left.png', 134, 150)
-    self._txt_blind_spot_right = gui_app.texture('icons_mypilot/blind_spot_left.png', 134, 150, flip_x=True)
     self._box_icons = {name: gui_app.texture(f'icons_mypilot/{name}.png', BOX_ICON_SIZE, BOX_ICON_SIZE)
                        for name in ('info', 'warning', 'eye', 'wheel_solid', 'calibrate')}
-
-  def set_left_inset(self, left_inset: float):
-    """Room to leave for icons at the left edge. The background still covers it."""
-    self._left_inset = left_inset
 
   def set_boxed(self, boxed: bool):
     """Show alerts in a box under the speed, except for the ones that fill the screen."""
@@ -150,13 +143,6 @@ class AlertRenderer(Widget):
   def cover(self) -> float:
     """How much a serious alert covers the drawn road."""
     return self._cover_filter.x if self._cover_filter.x > 1e-2 else 0.0
-
-  def _content_area(self) -> rl.Rectangle:
-    return rl.Rectangle(self._rect.x + self._left_inset, self._rect.y, self._rect.width - self._left_inset, self._rect.height)
-
-  def will_render(self) -> tuple[Alert | None, bool]:
-    alert = self._alert_source()
-    return alert or self._prev_alert, alert is None
 
   def _icon_helper(self, alert: Alert) -> AlertLayout:
     icon_side = None
@@ -188,24 +174,12 @@ class AlertRenderer(Widget):
       icon_margin_x = 2
       icon_margin_y = 5
 
-    elif event_name == 'laneChangeBlocked':
-      CS = ui_state.sm['carState']
-      if CS.leftBlinker:
-        icon_side = IconSide.left
-      elif CS.rightBlinker:
-        icon_side = IconSide.right
-      else:
-        icon_side = self._last_icon_side
-      txt_icon = self._txt_blind_spot_left if icon_side == 'left' else self._txt_blind_spot_right
-      icon_margin_x = 8
-      icon_margin_y = 0
-
     else:
       self._turn_signal_timer = 0.0
 
     self._last_icon_side = icon_side
 
-    area = self._content_area()
+    area = self._rect
     # create text rect based on icon presence
     text_x = area.x + ALERT_MARGIN
     text_width = area.width - 2 * ALERT_MARGIN
@@ -370,7 +344,7 @@ class AlertRenderer(Widget):
       return
 
     self._update_blink()
-    area = self._content_area()
+    area = self._rect
     if alert_layout.icon.side == 'left':
       pos_x = int(area.x + alert_layout.icon.margin_x)
     else:

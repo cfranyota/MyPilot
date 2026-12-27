@@ -103,7 +103,6 @@ class UIState:
     self.always_on_dm: bool = self.params.get_bool("AlwaysOnDM")
     self.mads_limited: bool = False  # only turns off with the brake, see get_mads_limited_brands
     self.blind_spot_display: bool = self.params.get_bool("BlindSpot")
-    self.drawn_driving_view: bool = self.params.get_bool("DrawnDrivingView")
     self.always_offroad: bool = self.params.get_bool("OffroadMode")
     self.navigation_enabled: bool = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set: bool = self.params.get("NavDestination") is not None
@@ -271,7 +270,6 @@ class UIState:
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.always_on_dm = self.params.get_bool("AlwaysOnDM")
     self.blind_spot_display = self.params.get_bool("BlindSpot")
-    self.drawn_driving_view = self.params.get_bool("DrawnDrivingView")
     self.always_offroad = self.params.get_bool("OffroadMode")
     self.personality_param = self.params.get("LongitudinalPersonality", return_default=True)
     self.navigation_enabled = self.params.get_bool("NavigationEnabled")

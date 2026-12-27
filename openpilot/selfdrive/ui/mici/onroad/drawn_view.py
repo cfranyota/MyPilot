@@ -1,5 +1,5 @@
 """
-Driving view without the camera: a map on the left, the road with your car and the car ahead in the middle,
+The driving view: a map on the left, the road with your car and the car ahead in the middle,
 and power on the right. The road is drawn from what the model sees, from a camera above and behind the car.
 """
 import math
@@ -14,7 +14,6 @@ from openpilot.selfdrive.navigation.helpers import latest_gps_source
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
 from openpilot.selfdrive.ui.mici.onroad.drawn_map import EGO_X, EGO_Y, HEIGHT as MAP_HEIGHT, WIDTH as MAP_WIDTH, DrawnMap
 from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
-from openpilot.selfdrive.ui.mici.onroad.navigation import format_distance
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
 from openpilot.selfdrive.ui.mici.theme import draw_background, draw_card, theme, with_alpha
@@ -28,8 +27,6 @@ import itertools
 
 GearShifter = car.CarState.GearShifter
 MonitoringPolicy = log.DriverMonitoringState.MonitoringPolicy
-
-DRAWN_VIEW_PARAM = "DrawnDrivingView"
 
 WHITE = rl.Color(232, 233, 235, 255)
 GRAY = rl.Color(150, 152, 157, 255)
@@ -66,6 +63,13 @@ ARC_ZERO, ARC_TOP, ARC_BOTTOM = -8.0, -146.0, 56.0  # degrees, clockwise from th
 CAR_MASS = 1550.0  # kg, a Prius with a driver and some cargo, messages don't include it
 ROLLING_RESISTANCE = 0.009
 DRAG = 0.5 * 1.2 * 0.6  # half the density of air times a hatchback's drag area
+
+
+def format_distance(meters: float) -> str:
+  """m / ft under 1000 m / 300 m, km / mi beyond."""
+  if ui_state.is_metric:
+    return f'{round(meters / 10) * 10} m' if meters < 1000 else f'{meters / 1000:.1f} km'
+  return f'{round(meters * CV.METER_TO_FOOT / 50) * 50} ft' if meters < 300 else f'{meters * CV.METER_TO_MILE:.1f} mi'
 
 
 def draw_text(font: rl.Font, text: str, x: float, y: float, size: int, color: rl.Color, align: float = 0.5):

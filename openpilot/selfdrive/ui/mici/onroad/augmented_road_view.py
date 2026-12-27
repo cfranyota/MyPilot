@@ -1,53 +1,22 @@
-import numpy as np
-import raylib_nb as rl
-from openpilot.cereal import log
-from opendbc.car.structs import car
-from openpilot.cereal.visionipc import VisionStreamType
-from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
-from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
-from openpilot.selfdrive.ui.mici.onroad.drawn_view import DrawnView
-from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
-from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
-from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
-from openpilot.selfdrive.ui.mici.onroad.long_indicator import LongIndicator
-from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
-from openpilot.selfdrive.ui.mici.onroad.navigation import NavigationPanel, PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.side_rail import SideRail
-from openpilot.selfdrive.ui.mici.onroad.status_border import StatusBorder
-from openpilot.selfdrive.ui.mici.onroad.cameraview import CameraView
-from openpilot.selfdrive.ui.mici.theme import draw_card
-from openpilot.system.ui.lib.application import FontWeight, gui_app, MousePos, MouseEvent, TextAlignment, TextAlignmentVertical
-from openpilot.system.ui.widgets.label import UnifiedLabel
-from openpilot.system.ui.widgets import Widget
-from openpilot.common.filter_simple import BounceFilter, FirstOrderFilter
-from openpilot.common.transformations.camera import DEVICE_CAMERAS, DeviceCameraConfig, view_frame_from_device_frame
-from openpilot.common.transformations.orientation import rot_from_euler
+"""The driving screen: a drawn road, alerts on top of it, and a swipe from the right to bookmark."""
 from enum import IntEnum
 
-OpState = log.SelfdriveState.OpenpilotState
-CALIBRATED = log.ExtrinsicsCalibration.Status.calibrated
-NARROW_ROAD_CAM = VisionStreamType.VISION_STREAM_NARROW_ROAD
-WIDE_CAM = VisionStreamType.VISION_STREAM_WIDE_ROAD
-VisualAlert = car.CarControl.HUDControl.VisualAlert
-DM_ALERTS = ('driverDistracted2', 'driverDistracted3')
-UNCOLORED_ALERTS = ('brakeHold', 'resumeRequired', 'laneChangeBlocked', 'driverUnresponsive1', 'driverUnresponsive2', 'driverUnresponsive3')
-DEFAULT_DEVICE_CAMERA = DEVICE_CAMERAS["tici", "ar0231"]
+import raylib_nb as rl
+from openpilot.cereal import log
+from openpilot.common.filter_simple import BounceFilter, FirstOrderFilter
+from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
+from openpilot.selfdrive.ui.mici.onroad.drawn_view import DrawnView
+from openpilot.selfdrive.ui.mici.theme import draw_background
+from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.system.ui.lib.application import FontWeight, gui_app, MousePos, MouseEvent, TextAlignment, TextAlignmentVertical
+from openpilot.system.ui.widgets import Widget
+from openpilot.system.ui.widgets.label import UnifiedLabel
 
 
 class BookmarkState(IntEnum):
   HIDDEN = 0
   DRAGGING = 1
   TRIGGERED = 2
-
-WIDE_CAM_MAX_SPEED = 5.0  # m/s (11 mph)
-ROAD_CAM_MIN_SPEED = 10.0  # m/s (22 mph)
-
-CAM_Y_OFFSET = 20
-LEFT_COLUMN_WIDTH = 92
-LEFT_SHADE = rl.Color(0, 0, 0, 130)  # keeps the icons readable over a bright road
-DM_CENTER_Y = 146  # above the steering wheel
-ICON_BACKING = rl.Rectangle(15, 112, 62, 122)
 
 
 class BookmarkIcon(Widget):
@@ -163,44 +132,18 @@ class BookmarkIcon(Widget):
         rl.draw_texture_ex(icon, rl.Vector2(icon_x, icon_y), 0.0, 1.0, rl.Color(255, 255, 255, round(255 * alpha)))
 
 
-class AugmentedRoadView(CameraView):
-  def __init__(self, bookmark_callback=None, stream_type: VisionStreamType = VisionStreamType.VISION_STREAM_NARROW_ROAD):
-    super().__init__("camerad", stream_type)
-    self._bookmark_callback = bookmark_callback
-    self._set_placeholder_color(rl.BLACK)
-
-    self.device_camera: DeviceCameraConfig | None = None
-    self.view_from_calib = view_frame_from_device_frame.copy()
-    self.view_from_wide_calib = view_frame_from_device_frame.copy()
-
-    self._matrix_cache_key: tuple | None = None
-    self._cached_matrix: np.ndarray | None = None
-    self._content_rect = rl.Rectangle()
-    self._last_click_time = 0.0
-
+class AugmentedRoadView(Widget):
+  def __init__(self, bookmark_callback=None):
+    super().__init__()
     # Bookmark icon with swipe gesture
     self._bookmark_icon = BookmarkIcon(bookmark_callback)
-
-    self._navigation = NavigationPanel()
-    self._model_renderer = ModelRenderer()
     self._drawn_view = DrawnView()
-    self._hud_renderer = HudRenderer()
-    self._long_indicator = LongIndicator()
     self._alert_renderer = AlertRenderer()
-    self._driver_state_renderer = DriverStateRenderer(background=False)
-    self._status = StatusFade(0.1)
-    self._side_rail = SideRail()
-    self._status_border = StatusBorder()
-    self._icon_backing_filter = FirstOrderFilter(0.0, 0.05, 1 / gui_app.target_fps)
-    self._offroad_label = UnifiedLabel("Start the car", 46, FontWeight.DISPLAY,
-                                       text_color=rl.Color(255, 255, 255, 255),
-                                       alignment=TextAlignment.LEFT,
-                                       alignment_vertical=TextAlignmentVertical.TOP)
-    self._offroad_sublabel = UnifiedLabel("to use MyPilot", 40, FontWeight.ROMAN,
-                                          text_color=rl.Color(255, 255, 255, int(255 * 0.65)),
-                                          alignment=TextAlignment.LEFT)
-
-    self._fade_texture = gui_app.texture("icons_mici/onroad/onroad_fade.png")
+    self._alert_renderer.set_boxed(True)
+    self._offroad_label = UnifiedLabel("Start the car", 46, FontWeight.DISPLAY, rl.WHITE, alignment=TextAlignment.CENTER,
+                                       alignment_vertical=TextAlignmentVertical.BOTTOM)
+    self._offroad_sublabel = UnifiedLabel("to use MyPilot", 32, FontWeight.ROMAN, rl.Color(255, 255, 255, 166), alignment=TextAlignment.CENTER,
+                                          alignment_vertical=TextAlignmentVertical.TOP)
 
   def is_swiping_left(self) -> bool:
     """Check if currently swiping left (for scroller to disable)."""
@@ -212,19 +155,15 @@ class AugmentedRoadView(CameraView):
     # update offroad label
     if ui_state.panda_type == log.PandaState.PandaType.unknown:
       self._offroad_label.set_text("MyPilot starting")
-      self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("System booting")
     elif ui_state.always_offroad:
       self._offroad_label.set_text("Always offroad is on")
-      self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("Turn it off in Device settings")
     elif ui_state.ignition and not ui_state.started:
       self._offroad_label.set_text("MyPilot can't start")
-      self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("Check alerts")
     else:
       self._offroad_label.set_text("Start the car")
-      self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("to use MyPilot")
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
@@ -233,271 +172,25 @@ class AugmentedRoadView(CameraView):
       super()._handle_mouse_release(mouse_pos)
 
   def _render(self, rect: rl.Rectangle):
-    # Offroad shows the side panel in its disengaged state with text in the camera area
-    if not ui_state.started:
-      rl.draw_rectangle_rec(self.rect, rl.BLACK)
-      self._render_offroad_text(rl.Rectangle(self.rect.x + SIDE_PANEL_WIDTH, self.rect.y, self.rect.width - SIDE_PANEL_WIDTH, self.rect.height))
-      self._hud_renderer.set_wheel_critical_icon(False)
-      self._driver_state_renderer.set_warning(False)
-      self._render_left_panel(False)
-      return
-
-    if ui_state.drawn_driving_view:
-      self._render_drawn()
-      return
-
-    self._switch_stream_if_needed(ui_state.sm)
-
-    # Update calibration before rendering
-    self._update_calibration()
-
-    alert_to_render, not_animating_out = self._alert_renderer.will_render()
-    show_navigation = ui_state.navigation_enabled and ui_state.nav_destination_set and alert_to_render is None
-
-    # The camera fills the screen, next to the navigation panel if there is one
-    self._content_rect = rl.Rectangle(
-      self.rect.x,
-      self.rect.y,
-      self.rect.width - (PANEL_WIDTH if show_navigation else 0),
-      self.rect.height,
-    )
-
-    # Enable scissor mode to clip all rendering within content rectangle boundaries
-    # This creates a rendering viewport that prevents graphics from drawing outside the border
-    rl.begin_scissor_mode(
-      int(self._content_rect.x),
-      int(self._content_rect.y),
-      int(self._content_rect.width),
-      int(self._content_rect.height)
-    )
-
-    # Render the base camera view
-    super()._render(self._content_rect)
-
-    # Draw all UI overlays
-    self._model_renderer.render(self._content_rect)
-
-    # Fade out bottom of overlays for looks
-    fade = self._fade_texture
-    rl.draw_texture_pro(fade, rl.Rectangle(0, 0, fade.width, fade.height),
-                        rl.Rectangle(self._content_rect.x, self._content_rect.y, max(fade.width, self._content_rect.width), fade.height),
-                        rl.Vector2(0, 0), 0.0, rl.WHITE)
-    rl.draw_rectangle_gradient_h(int(self._content_rect.x), int(self._content_rect.y), LEFT_COLUMN_WIDTH + 28, int(self._content_rect.height),
-                                 LEFT_SHADE, rl.BLANK)
-
-    self._hud_renderer.set_can_draw_top_icons(alert_to_render is None)
-    self._hud_renderer.set_compact(show_navigation)
-    # critical alerts show a warning icon where the torque bar is
-    self._hud_renderer.set_torque_bar_hidden(alert_to_render is not None and alert_to_render.status == log.SelfdriveState.AlertStatus.critical)
-    showing, warning = self._update_alert_icons(alert_to_render, not_animating_out)
-    self._alert_renderer.set_boxed(False)
-    self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
-    self._alert_renderer.render(self._content_rect)
-    self._hud_renderer.render(self._content_rect)
-
-    # alerts need the whole width
-    self._side_rail.set_hidden(show_navigation or showing)
-    self._side_rail.set_has_lead(self._model_renderer.has_lead)
-    self._side_rail.render(self._content_rect)
-
-    # the icons can be orange too, so keep them off the orange and red of alerts
-    backing = self._icon_backing_filter.update(float(warning))
-    if backing > 1e-2:
-      draw_card(rl.Rectangle(self._content_rect.x + ICON_BACKING.x, self._content_rect.y + ICON_BACKING.y, ICON_BACKING.width, ICON_BACKING.height),
-                rl.Color(0, 0, 0, round(215 * backing)), 22)
-    self._render_left_panel(show_navigation)
-
-    # Draw fake rounded border
-    rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)
-
-    # End clipping region
-    rl.end_scissor_mode()
-
-    self._status_border.set_alert_status(alert_to_render.status if showing and alert_to_render is not None else None)
-    self._status_border.render(self._content_rect)
-
-    # Custom UI extension point - add custom overlays here
-    # Use self._content_rect for positioning within camera bounds
-    if show_navigation:
-      self._navigation.render(rl.Rectangle(self._content_rect.x + self._content_rect.width, self.rect.y, PANEL_WIDTH, self.rect.height))
-
-    self._bookmark_icon.render(self.rect)
-
-  def _update_alert_icons(self, alert_to_render, not_animating_out: bool) -> tuple[bool, bool]:
-    """Set up the wheel and driver icons for an alert. Returns if one is showing, and if it's a warning."""
-    showing, warning, event = False, False, ''
-    if alert_to_render is not None and not not_animating_out:
-      showing = True
-      event = alert_to_render.alert_type.split('/')[0]
-      warning = event not in UNCOLORED_ALERTS and (alert_to_render.status != log.SelfdriveState.AlertStatus.normal or
-                                                   alert_to_render.visual_alert == VisualAlert.steerRequired)
-    self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
-    self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
-    return showing, warning
-
-  def _render_drawn(self):
-    self._content_rect = self.rect
-    rl.begin_scissor_mode(int(self.rect.x), int(self.rect.y), int(self.rect.width), int(self.rect.height))
-    # nothing moves for an alert: small ones are in a box, serious ones cover everything below the speed
-    self._drawn_view.render(self.rect)
-    self._alert_renderer.set_boxed(True)
-    self._alert_renderer.render(self.rect)
-    self._drawn_view.render_top(self.rect, self._alert_renderer.cover)
-    rl.end_scissor_mode()
-    self._bookmark_icon.render(self.rect)
-
-  def _render_offroad_text(self, rect: rl.Rectangle):
-    rect = rl.Rectangle(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)
-    if not self._offroad_sublabel.text:
-      self._offroad_label.render(rect)
-      return
-    gap = 8
-    label_h = self._offroad_label.get_content_height(int(rect.width))
-    sub_h = self._offroad_sublabel.get_content_height(int(rect.width))
-    y = rect.y
-    self._offroad_label.render(rl.Rectangle(rect.x, y, rect.width, label_h))
-    self._offroad_sublabel.render(rl.Rectangle(rect.x, y + label_h + gap, rect.width, sub_h))
-
-  def _render_left_panel(self, show_navigation: bool):
-    # DMoji and steering wheel share a column along the left edge, below the set speed.
-    # With navigation there is no side rail, so following distance goes between them
-    left_rect = rl.Rectangle(self._rect.x, self._rect.y, LEFT_COLUMN_WIDTH, self._rect.height)
-
-    # Grey out DMoji when disengaged unless AlwaysOnDM is enabled. With navigation it's at the top and hides under the set speed
-    self._driver_state_renderer.set_should_draw(not show_navigation or not self._hud_renderer.drawing_top_icons())
-    self._driver_state_renderer.set_dimmed(1.0 if not ui_state.started else 0.0 if ui_state.always_on_dm else self._status.weight(UIStatus.DISENGAGED))
-    self._driver_state_renderer.set_show_under_alerts(not show_navigation)
-    dm_size = self._driver_state_renderer.rect.width
-    dm_y = left_rect.y + (36 if show_navigation else DM_CENTER_Y) - dm_size / 2
-    self._driver_state_renderer.set_position(left_rect.x + (left_rect.width - dm_size) / 2, dm_y)
-    self._driver_state_renderer.render()
-    self._long_indicator.set_should_draw(show_navigation and not self._hud_renderer.drawing_top_icons())
-    self._long_indicator.set_has_lead(self._model_renderer.has_lead)
-    self._long_indicator.render(left_rect)
-    self._hud_renderer.render_steering_wheel(left_rect)
-
-  def close(self):
-    self._navigation.close()
-    super().close()
-
-  def _switch_stream_if_needed(self, sm):
-    if sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
-      v_ego = sm['carState'].vEgo
-      if v_ego < WIDE_CAM_MAX_SPEED:
-        target = WIDE_CAM
-      elif v_ego > ROAD_CAM_MIN_SPEED:
-        target = NARROW_ROAD_CAM
-      else:
-        # Hysteresis zone - keep current stream
-        target = self.stream_type
+    rl.begin_scissor_mode(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
+    if ui_state.started:
+      # nothing moves for an alert: small ones are in a box, serious ones cover everything below the speed
+      self._drawn_view.render(rect)
+      self._alert_renderer.render(rect)
+      self._drawn_view.render_top(rect, self._alert_renderer.cover)
     else:
-      target = NARROW_ROAD_CAM
-
-    if self.stream_type != target:
-      self.switch_stream(target)
-
-  def _update_calibration(self):
-    # Update device camera if not already set
-    sm = ui_state.sm
-    if not self.device_camera and sm.seen['narrowRoadCameraState'] and sm.seen['deviceState']:
-      self.device_camera = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
-
-    # Check if camera calibration data is available and valid
-    if not (sm.updated["extrinsicsCalibration"] and sm.valid['extrinsicsCalibration']):
-      return
-
-    calib = sm['extrinsicsCalibration']
-    if len(calib.rpyCalib) != 3 or calib.calStatus != CALIBRATED:
-      return
-
-    # Update view_from_calib matrix
-    device_from_calib = rot_from_euler(calib.rpyCalib)
-    self.view_from_calib = view_frame_from_device_frame @ device_from_calib
-
-    # Update wide calibration if available
-    if hasattr(calib, 'wideFromDeviceEuler') and len(calib.wideFromDeviceEuler) == 3:
-      wide_from_device = rot_from_euler(calib.wideFromDeviceEuler)
-      self.view_from_wide_calib = view_frame_from_device_frame @ wide_from_device @ device_from_calib
-
-  def _calc_frame_matrix(self, rect: rl.Rectangle) -> np.ndarray:
-    cache_key = (
-      ui_state.sm.recv_frame['extrinsicsCalibration'],
-      int(self._content_rect.width),
-      int(self._content_rect.height),
-      self.stream_type,
-      round(ui_state.sm['carState'].vEgo, 1),
-    )
-
-    if cache_key == self._matrix_cache_key and self._cached_matrix is not None:
-      return self._cached_matrix
-
-    # Get camera configuration
-    device_camera = self.device_camera or DEFAULT_DEVICE_CAMERA
-    is_wide_camera = self.stream_type == WIDE_CAM
-    intrinsic = device_camera.wide_road.intrinsics if is_wide_camera else device_camera.narrow_road.intrinsics
-    calibration = self.view_from_wide_calib if is_wide_camera else self.view_from_calib
-    if is_wide_camera:
-      zoom = 0.7 * 1.5
-    else:
-      zoom = np.interp(ui_state.sm['carState'].vEgo, [10, 30], [0.8, 1.0])
-
-    # Calculate transforms for vanishing point
-    inf_point = np.array([1000.0, 0.0, 0.0])
-    calib_transform = intrinsic @ calibration
-    kep = calib_transform @ inf_point
-
-    # Calculate center points and dimensions
-    w, h = self._content_rect.width, self._content_rect.height
-    cx, cy = intrinsic[0, 2], intrinsic[1, 2]
-
-    # Ensure zoom views the whole area
-    zoom = max(zoom, w / (2 * cx), h / (2 * cy))
-
-    # Calculate max allowed offsets with margins
-    margin = 5
-    max_x_offset = max(0.0, cx * zoom - w / 2 - margin)
-    max_y_offset = max(0.0, cy * zoom - h / 2 - margin)
-
-    # Calculate and clamp offsets to prevent out-of-bounds issues
-    try:
-      if abs(kep[2]) > 1e-6:
-        x_offset = np.clip((kep[0] / kep[2] - cx) * zoom, -max_x_offset, max_x_offset)
-        y_offset = np.clip((kep[1] / kep[2] - cy) * zoom + CAM_Y_OFFSET, -max_y_offset, max_y_offset)
-      else:
-        x_offset, y_offset = 0, 0
-    except (ZeroDivisionError, OverflowError):
-      x_offset, y_offset = 0, 0
-
-    # Cache the computed transformation matrix to avoid recalculations
-    self._matrix_cache_key = cache_key
-    self._cached_matrix = np.array([
-      [zoom * 2 * cx / w, 0, -x_offset / w * 2],
-      [0, zoom * 2 * cy / h, -y_offset / h * 2],
-      [0, 0, 1.0]
-    ])
-
-    # built without rect.x/y so cache stays hot during scroll. ModelRenderer adds offset at draw time
-    video_transform = np.array([
-      [zoom, 0.0, (w / 2 - x_offset) - (cx * zoom)],
-      [0.0, zoom, (h / 2 - y_offset) - (cy * zoom)],
-      [0.0, 0.0, 1.0]
-    ])
-    self._model_renderer.set_transform(video_transform @ calib_transform)
-
-    return self._cached_matrix
+      draw_background(rect)
+      middle = rect.height / 2 + 6
+      self._offroad_label.render(rl.Rectangle(rect.x + 16, rect.y, rect.width - 32, middle))
+      self._offroad_sublabel.render(rl.Rectangle(rect.x + 16, rect.y + middle + 6, rect.width - 32, rect.height - middle - 6))
+    rl.end_scissor_mode()
+    if ui_state.started:
+      self._bookmark_icon.render(rect)
 
 
 if __name__ == "__main__":
-  gui_app.init_window("OnRoad Camera View")
-  road_camera_view = AugmentedRoadView(lambda: None, stream_type=NARROW_ROAD_CAM)
-  print("***press space to switch camera view***")
-  try:
-    for _ in gui_app.render():
-      ui_state.update()
-      if rl.is_key_released(rl.KeyboardKey.KEY_SPACE):
-        if WIDE_CAM in road_camera_view.available_streams:
-          stream = NARROW_ROAD_CAM if road_camera_view.stream_type == WIDE_CAM else WIDE_CAM
-          road_camera_view.switch_stream(stream)
-      road_camera_view.render(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
-  finally:
-    road_camera_view.close()
+  gui_app.init_window("Driving screen")
+  road_view = AugmentedRoadView(lambda: None)
+  for _ in gui_app.render():
+    ui_state.update()
+    road_view.render(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
