@@ -1,0 +1,34 @@
+#!/bin/zsh
+# MyPilot simulator. Double-click in Finder, or see README.md for the options.
+HERE=${0:A:h}; cd $HERE/../..
+export SCALE=2
+while (( $# )); do
+  case $1 in
+    --size) export SCALE=$2; shift ;;
+    --shots) export SIM_SHOTS=${2:a}; shift ;;
+    --hidden) export SIM_HIDDEN=1 ;;
+    --stop-after) export SIM_SECONDS=$2; shift ;;
+    *) echo "Options: --size 1-3, --shots folder, --stop-after seconds, --hidden"; exit 1 ;;
+  esac
+  shift
+done
+
+PY=$HERE/local/venv/bin/python
+if [[ ! -x $PY ]]; then
+  echo "The simulator's parts are missing from $HERE/local. See README.md."; exit 1
+fi
+export PYTHONPATH="$PWD:$PWD/msgq_repo:$PWD/opendbc_repo:$PWD/rednose_repo:$PWD/tinygrad_repo:$HERE"
+export PYTHONDONTWRITEBYTECODE=1 BIG=0 OPENPILOT_PREFIX=mypilotsim$$
+
+zsh $HERE/build.sh || { echo "Couldn't prepare the simulator."; exit 1; }
+# its own settings and messages, removed when it closes
+finish() {
+  [[ -n $CAR ]] && kill $CAR 2>/dev/null
+  rm -rf "$HOME/.comma$OPENPILOT_PREFIX" "/tmp/msgq_$OPENPILOT_PREFIX"
+}
+trap finish EXIT; trap 'exit 130' INT TERM HUP
+$PY $HERE/settings.py || exit 1
+$PY $HERE/car.py > $HERE/local/car.log 2>&1 &
+CAR=$!
+echo "Starting. Close the window to stop."
+$PY $HERE/window.py
