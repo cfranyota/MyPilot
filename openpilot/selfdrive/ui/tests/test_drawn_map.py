@@ -34,7 +34,6 @@ def test_tilt_keeps_the_car_in_place():
 
 def test_draw():
   drawn = DrawnMap(FakeRoads)
-  drawn._roads = FakeRoads()
   image, labels = drawn.draw(LON, LAT, 0.0, np.empty((0, 2)))
   assert image.shape == (HEIGHT, WIDTH, 2)
   assert image[EGO_Y - 40, EGO_X, 0] > 0 and image[EGO_Y - 40, EGO_X + 60, 0] == 0

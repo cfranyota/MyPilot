@@ -370,32 +370,43 @@ class DrawnHud(Widget):
     self._power = PowerMeter()
     self._confidence = ConfidenceBall(9)
     self._effort = EffortBar()
+    self._cover = 0.0
+
+  def _on_cover(self, color: rl.Color) -> rl.Color:
+    """White with the same brightness while a serious alert is behind it, so it's readable on red."""
+    return lerp_color(color, rl.Color(255, 255, 255, round(color.a * max(color.r, color.g, color.b) / 255)), self._cover)
 
   def _update_state(self):
     self._power.update()
 
   def _render(self, rect: rl.Rectangle):
     x, y = rect.x, rect.y
-    self._draw_lights(x, y)
-    self._draw_header(x, y)
     self._effort.render(rl.Rectangle(x + CENTER_X, y + 69, 0, 0))
     self._draw_speed_limit(x + 206, y + 112)
     self._draw_power(x + 442, y + 112)
     self._draw_gear(x + 442, y + 222)
 
+  def render_top(self, rect: rl.Rectangle, cover: float):
+    """The speed and the icons next to it, which stay put on top of a serious alert."""
+    self._cover = cover
+    self._draw_lights(rect.x, rect.y)
+    self._draw_header(rect.x, rect.y)
+
   def _draw_lights(self, x: float, y: float):
     """Driver monitoring, following distance and confidence."""
     self._confidence.render(rl.Rectangle(x + 122, y + 9, 22, 22))
+    if self._cover > 1e-2:
+      rl.draw_circle_v(rl.Vector2(x + 133, y + 20), 9, with_alpha(WHITE, self._cover))
     sm = ui_state.sm
     dm = sm['driverMonitoringState']
     active = sm.valid['driverMonitoringState'] and dm.activePolicy == MonitoringPolicy.vision
     watching = active and dm.visionPolicyState.awarenessPercent >= 95
-    draw_centered(self._driver, x + 38, y + 20, GREEN if watching else ORANGE if active else DIM)
+    draw_centered(self._driver, x + 38, y + 20, self._on_cover(GREEN if watching else ORANGE if active else DIM))
     if ui_state.has_longitudinal_control:
       on = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY) + self._status.weight(UIStatus.OVERRIDE)
       lit = lerp_color(GRAY, GREEN, on)
       for i, texture in enumerate(self._distance):
-        draw_centered(texture, x + 86, y + 12 + 8 * i, lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6))
+        draw_centered(texture, x + 86, y + 12 + 8 * i, self._on_cover(lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6)))
 
   def _draw_header(self, x: float, y: float):
     car_state = ui_state.sm['carState']
@@ -405,23 +416,22 @@ class DrawnHud(Widget):
     factor = CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH
     speed = max(car_state.vEgoCluster or car_state.vEgo, 0.0) * factor
     draw_text(self._font_semi, str(round(speed)), x + CENTER_X, y + 26, 54 if speed < 99.5 else 46, WHITE)
-    draw_text(self._font, tr("km/h") if ui_state.is_metric else tr("mph"), x + CENTER_X, y + 55, 15, GRAY)
+    draw_text(self._font, tr("km/h") if ui_state.is_metric else tr("mph"), x + CENTER_X, y + 55, 15, self._on_cover(GRAY))
     # turn signals
     if rl.get_time() % BLINK_PERIOD < BLINK_PERIOD * 0.6:
       for on, side in ((car_state.leftBlinker, -1), (car_state.rightBlinker, 1)):
         if on:
           self._draw_blinker(x + CENTER_X + side * 34, y + 55, side)
     # set speed
-    color = lerp_color(DIM, theme().accent, cruise)
-    self._draw_dial(x + 200, y + 23, color)
+    self._draw_dial(x + 200, y + 23, self._on_cover(lerp_color(DIM, theme().accent, cruise)))
     if cruise > 1e-2 and 0 < car_state.vCruiseCluster < 255:
       set_speed = round(car_state.vCruiseCluster * (1.0 if ui_state.is_metric else CV.KPH_TO_MPH))
       draw_text(self._font_semi, str(set_speed), x + 200, y + 51, 20, with_alpha(WHITE, cruise))
-    draw_centered(self._wheel, x + 334, y + 23, lerp_color(DIM, theme().accent, steering), rotation=-car_state.steeringAngleDeg)
+    draw_centered(self._wheel, x + 334, y + 23, self._on_cover(lerp_color(DIM, theme().accent, steering)), rotation=-car_state.steeringAngleDeg)
 
   def _draw_blinker(self, x: float, y: float, side: int):
     shape = [(11, 0), (1, -9), (1, -4), (-9, -4), (-9, 4), (1, 4), (1, 9)]
-    draw_polygon(self._rect, np.array([(x + side * px, y + py) for px, py in shape], dtype=np.float32), GREEN)
+    draw_polygon(self._rect, np.array([(x + side * px, y + py) for px, py in shape], dtype=np.float32), self._on_cover(GREEN))
 
   @staticmethod
   def _draw_dial(x: float, y: float, color: rl.Color):
@@ -488,17 +498,13 @@ class DrawnView(Widget):
     self.road = DrawnRoad()
     self._map = MapPanel()
     self._hud = DrawnHud()
-    self._hud_alpha_filter = FirstOrderFilter(1.0, 0.05, 1 / gui_app.target_fps)
-    self._show_hud = True
 
-  def set_show_hud(self, show: bool):
-    """Alerts need the room around the road."""
-    self._show_hud = show
+  def render_top(self, rect: rl.Rectangle, cover: float):
+    """Drawn after alerts, cover is how much a serious one covers the rest."""
+    self._hud.render_top(rect, cover)
 
   def _render(self, rect: rl.Rectangle):
     draw_background(rect)
-    if self._show_hud:
-      self._map.render(rect)
+    self._map.render(rect)
     self.road.render(rect)
-    if self._show_hud:
-      self._hud.render(rect)
+    self._hud.render(rect)

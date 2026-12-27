@@ -99,7 +99,7 @@ def hysteresis(x: float, state: bool, on: float, off: float) -> bool:
 
 
 class ModelRenderer(BaseModelRenderer):
-  LANE_LINE_WIDTHS = (0.12, 0.16, 0.16, 0.16)
+  LANE_LINE_WIDTHS: tuple[float, ...] = (0.12, 0.16, 0.16, 0.16)
   ROAD_EDGE_WIDTH = 0.16
 
   def __init__(self):

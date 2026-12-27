@@ -47,6 +47,14 @@ BOX_PADDING, BOX_ICON_SIZE = 12, 36
 BOX_TITLE_SIZE, BOX_TITLE_MIN_SIZE, BOX_TEXT_SIZE = 26, 21, 18
 # blind spot alerts are only a small label on the road, the lane next to you turns red
 LABEL_Y, LABEL_HEIGHT, LABEL_TEXT_SIZE, LABEL_PADDING = 140, 25, 16, 11
+# the most serious alerts cover the drawn road, with the words below the speed. Colors are the top and the bottom
+COVER_TEXT = rl.Rectangle(20, 76, 496, 156)
+COVER_TITLE_SIZES = (76, 68, 60, 54, 48, 42, 36)
+COVER_TEXT_SIZE, COVER_GAP = 28, 6
+COVER_COLORS = {
+  AlertStatus.userPrompt: (rl.Color(204, 88, 0, 255), rl.Color(158, 62, 0, 255)),
+  AlertStatus.critical: (rl.Color(208, 0, 18, 255), rl.Color(140, 0, 12, 255)),
+}
 BOX_COLOR = rl.Color(22, 48, 74, 255)
 BOX_WARNING_COLOR = rl.Color(208, 98, 5, 255)
 
@@ -74,8 +82,8 @@ def _sentence_case(text: str) -> str:
 
 
 def fills_screen(alert: Alert) -> bool:
-  """The most serious alerts always cover the whole screen."""
-  return alert.status == AlertStatus.critical or alert.size == AlertSize.full
+  """The most serious alerts always cover the whole screen. Reverse is a full size alert too, but not a warning."""
+  return alert.status == AlertStatus.critical or (alert.size == AlertSize.full and alert.status != AlertStatus.normal)
 
 
 class AlertRenderer(Widget):
@@ -91,6 +99,12 @@ class AlertRenderer(Widget):
     self._box_title = UnifiedLabel("", BOX_TITLE_SIZE, FontWeight.BOLD, rl.WHITE, alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
     self._box_text = UnifiedLabel("", BOX_TEXT_SIZE, FontWeight.MEDIUM, rl.WHITE, alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
     self._boxed = False
+    self._cover_title = UnifiedLabel("", COVER_TITLE_SIZES[0], FontWeight.BOLD, rl.WHITE, alignment=TextAlignment.CENTER,
+                                     alignment_vertical=TextAlignmentVertical.TOP, line_height=0.9)
+    self._cover_text = UnifiedLabel("", COVER_TEXT_SIZE, FontWeight.MEDIUM, rl.WHITE, alignment=TextAlignment.CENTER,
+                                    alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
+    self._cover_filter = FirstOrderFilter(0, 0.05, 1 / gui_app.target_fps)
+    self._cover_alert: Alert | None = None
 
     self._prev_alert: Alert | None = None
     self._left_inset = 0.0
@@ -114,6 +128,7 @@ class AlertRenderer(Widget):
   def _offroad_transition(self):
     # Don't fade out an alert from the previous onroad session
     self._prev_alert = None
+    self._cover_filter.x = 0.0
 
   def _load_icons(self):
     self._txt_turn_signal_left = gui_app.texture('icons_mypilot/turn_left.png', 104, 96)
@@ -130,6 +145,11 @@ class AlertRenderer(Widget):
   def set_boxed(self, boxed: bool):
     """Show alerts in a box under the speed, except for the ones that fill the screen."""
     self._boxed = boxed
+
+  @property
+  def cover(self) -> float:
+    """How much a serious alert covers the drawn road."""
+    return self._cover_filter.x if self._cover_filter.x > 1e-2 else 0.0
 
   def _content_area(self) -> rl.Rectangle:
     return rl.Rectangle(self._rect.x + self._left_inset, self._rect.y, self._rect.width - self._left_inset, self._rect.height)
@@ -211,6 +231,12 @@ class AlertRenderer(Widget):
     # Animate fade and slide in/out
     self._alert_y_filter.update(self._rect.y - 50 if alert is None else self._rect.y)
     self._alpha_filter.update(0 if alert is None else 1)
+    covered = self._boxed and alert is not None and fills_screen(alert)
+    self._cover_filter.update(float(covered))
+    if covered:
+      self._cover_alert = alert
+    if self._boxed and self.cover and self._cover_alert is not None:
+      self._draw_cover(self._cover_alert, self.cover)
 
     if alert is None:
       # If still animating out, keep the previous alert
@@ -222,8 +248,9 @@ class AlertRenderer(Widget):
     else:
       self._prev_alert = alert
 
-    if self._boxed and not fills_screen(alert):
-      self._draw_box(alert)
+    if self._boxed:
+      if not fills_screen(alert):
+        self._draw_box(alert)
       return True
 
     self._draw_background(alert)
@@ -257,6 +284,35 @@ class AlertRenderer(Widget):
     if alert.visual_alert == VisualAlert.steerRequired:
       return self._box_icons['wheel_solid'], 1.0
     return self._box_icons['warning' if warning else 'info'], 1.0
+
+  def _draw_cover(self, alert: Alert, alpha: float) -> None:
+    top, bottom = COVER_COLORS.get(alert.status, COVER_COLORS[AlertStatus.critical])
+    rl.draw_rectangle_gradient_v(int(self._rect.x), int(self._rect.y), int(self._rect.width), int(self._rect.height),
+                                 with_alpha(top, alpha), with_alpha(bottom, alpha))
+
+    title, text = _sentence_case(alert.text1).replace('\n', ' '), _sentence_case(alert.text2)
+    area = rl.Rectangle(self._rect.x + COVER_TEXT.x, self._rect.y + COVER_TEXT.y, COVER_TEXT.width, COVER_TEXT.height)
+    self._cover_text.set_text(text)
+    text_height = self._cover_text.get_content_height(int(area.width)) + COVER_GAP if text else 0
+    self._cover_title.set_text(title)
+    # as big as fits
+    font = gui_app.font(FontWeight.BOLD)
+    title_height = 0.0
+    for size in COVER_TITLE_SIZES:
+      self._cover_title.set_font_size(size)
+      title_height = self._cover_title.get_content_height(int(area.width))
+      if title_height + text_height <= area.height and max(measure_text_cached(font, word, size).x for word in title.split(' ')) <= area.width:
+        break
+
+    y = area.y + max((area.height - title_height - text_height) / 2, 0)
+    # only on a mostly covered road, so the words don't mix with what's under them
+    color = with_alpha(rl.WHITE, (alpha - 0.5) * 2)
+    self._cover_title.set_text_color(color)
+    # labels skip lines that don't fit exactly, so leave some room
+    self._cover_title.render(rl.Rectangle(area.x, y, area.width, title_height + 2))
+    if text:
+      self._cover_text.set_text_color(color)
+      self._cover_text.render(rl.Rectangle(area.x, y + title_height + COVER_GAP, area.width, text_height + 2))
 
   def _draw_label(self, alert: Alert) -> None:
     text = _sentence_case(alert.text1)

@@ -5,7 +5,7 @@ from opendbc.car.structs import car
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer, fills_screen
+from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
 from openpilot.selfdrive.ui.mici.onroad.drawn_view import DrawnView
 from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
@@ -313,7 +313,7 @@ class AugmentedRoadView(CameraView):
     # End clipping region
     rl.end_scissor_mode()
 
-    self._status_border.set_alert_status(alert_to_render.status if showing else None)
+    self._status_border.set_alert_status(alert_to_render.status if showing and alert_to_render is not None else None)
     self._status_border.render(self._content_rect)
 
     # Custom UI extension point - add custom overlays here
@@ -325,10 +325,12 @@ class AugmentedRoadView(CameraView):
 
   def _update_alert_icons(self, alert_to_render, not_animating_out: bool) -> tuple[bool, bool]:
     """Set up the wheel and driver icons for an alert. Returns if one is showing, and if it's a warning."""
-    showing = alert_to_render is not None and not not_animating_out
-    event = alert_to_render.alert_type.split('/')[0] if showing else ''
-    warning = showing and event not in UNCOLORED_ALERTS and (alert_to_render.status != log.SelfdriveState.AlertStatus.normal or
-                                                             alert_to_render.visual_alert == VisualAlert.steerRequired)
+    showing, warning, event = False, False, ''
+    if alert_to_render is not None and not not_animating_out:
+      showing = True
+      event = alert_to_render.alert_type.split('/')[0]
+      warning = event not in UNCOLORED_ALERTS and (alert_to_render.status != log.SelfdriveState.AlertStatus.normal or
+                                                   alert_to_render.visual_alert == VisualAlert.steerRequired)
     self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
     self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
     return showing, warning
@@ -336,19 +338,11 @@ class AugmentedRoadView(CameraView):
   def _render_drawn(self):
     self._content_rect = self.rect
     rl.begin_scissor_mode(int(self.rect.x), int(self.rect.y), int(self.rect.width), int(self.rect.height))
-    alert_to_render, not_animating_out = self._alert_renderer.will_render()
-    # smaller alerts are in a box that leaves the speed and map visible
-    full = alert_to_render is not None and fills_screen(alert_to_render)
-    self._drawn_view.set_show_hud(not full)
+    # nothing moves for an alert: small ones are in a box, serious ones cover everything below the speed
     self._drawn_view.render(self.rect)
-    showing, _ = self._update_alert_icons(alert_to_render, not_animating_out)
     self._alert_renderer.set_boxed(True)
-    self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
     self._alert_renderer.render(self.rect)
-    if full:
-      self._status_border.set_alert_status(alert_to_render.status if showing else None)
-      self._status_border.render(self.rect)
-      self._render_left_panel(False)
+    self._drawn_view.render_top(self.rect, self._alert_renderer.cover)
     rl.end_scissor_mode()
     self._bookmark_icon.render(self.rect)
 

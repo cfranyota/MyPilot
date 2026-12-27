@@ -17,7 +17,7 @@ def get_car(options=(), car_name=CAR.TOYOTA_PRIUS_TSS2):
   args = (car_name, gen_empty_fingerprint(), car_fw, False, False, False)
   CP = CarInterface.get_params(*args)
   CP_SP = CarInterface.get_params_sp(CP, *args)
-  setup_interfaces(CarInterface, CP, CP_SP, [{k: True} for k in options])
+  setup_interfaces(CarInterface, CP, CP_SP, [{k: True} for k in options])  # ty: ignore[invalid-argument-type]
   return CarInterface(CP, CP_SP)
 
 

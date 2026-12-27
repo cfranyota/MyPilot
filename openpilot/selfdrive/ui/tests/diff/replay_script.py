@@ -315,13 +315,17 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
     script.click(*FIRST_ROW, wait_after=WAIT_LONG)
     interact_keyboard()
 
+  def click_first_row(times: int) -> None:
+    for _ in range(times):
+      script.click(*FIRST_ROW, wait_after=FAST_CLICK)
+
   def explore_menus() -> None:
-    explore_menu("Drive", lambda: [script.click(*FIRST_ROW, wait_after=FAST_CLICK) for _ in range(3)])  # personality has 3 states
-    explore_menu("Steer", lambda: explore_description(FIRST_ROW), lambda: [script.click(*FIRST_ROW, wait_after=FAST_CLICK) for _ in range(2)])
+    explore_menu("Drive", lambda: click_first_row(3))  # personality has 3 states
+    explore_menu("Steer", lambda: explore_description(FIRST_ROW), lambda: click_first_row(2))
     # see every menu in every theme's colors, ending on the default
     for _ in range(3):
       explore_menu("Look", lambda: script.click(*FIRST_ROW))
-    explore_menu("Alerts", lambda: [script.click(*FIRST_ROW, wait_after=FAST_CLICK) for _ in range(2)])
+    explore_menu("Alerts", lambda: click_first_row(2))
     explore_menu("Device", lambda: explore_page(FIRST_ROW, lambda: explore_page(FIRST_ROW), explore_tethering_password), lambda: explore_page(SECOND_ROW))
 
   # === Homescreen === #

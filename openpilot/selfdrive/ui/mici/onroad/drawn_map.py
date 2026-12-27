@@ -85,7 +85,7 @@ class TileRoads:
 class DrawnMap:
   def __init__(self, roads=TileRoads):
     self._make_roads = roads
-    self._roads = None
+    self._roads: TileRoads | None = None
     self._pose: tuple[float, float, float] | None = None
     self._pose_time = 0.0
     self._route = np.empty((0, 2))
@@ -106,11 +106,10 @@ class DrawnMap:
   def _run(self):
     while True:
       start = time.monotonic()
-      if start - self._pose_time < IDLE_SECONDS:
+      pose = self._pose
+      if pose is not None and start - self._pose_time < IDLE_SECONDS:
         try:
-          if self._roads is None:
-            self._roads = self._make_roads()
-          image, labels = self.draw(*self._pose, self._route)
+          image, labels = self.draw(*pose, self._route)
           self.frame = (image, labels, time.monotonic())
         except Exception:  # a failed fetch, or a corrupt cached tile
           cloudlog.exception('drawn_map.failed')
@@ -120,21 +119,25 @@ class DrawnMap:
           time.sleep(RETRY_SECONDS)
       time.sleep(max(UPDATE_PERIOD - (time.monotonic() - start), 0.05))
 
-  def _tiles(self, longitude: float, latitude: float, bearing: float) -> set[tuple[int, int]]:
+  @staticmethod
+  def _tiles(roads: TileRoads, longitude: float, latitude: float, bearing: float) -> set[tuple[int, int]]:
     """Tiles under the visible area, sampled closer together than a tile is wide."""
     right, ahead = np.meshgrid(np.linspace(-SIDE, SIDE, 5), np.linspace(-BEHIND, AHEAD, 6))
     c, s = math.cos(math.radians(bearing)), math.sin(math.radians(bearing))
     east, south = right * c + ahead * s, right * s - ahead * c
     scale = EARTH_CIRCUMFERENCE * math.cos(math.radians(latitude))
     x, y = mercator(np.array([[longitude, latitude]]))[0]
-    count = 1 << self._roads.zoom
+    count = 1 << roads.zoom
     columns, rows = np.floor((x + east / scale) * count).astype(int), np.floor((y + south / scale) * count).astype(int)
     return {(column % count, row) for column, row in zip(columns.ravel().tolist(), rows.ravel().tolist(), strict=True) if 0 <= row < count}
 
   def draw(self, longitude: float, latitude: float, bearing: float, route: np.ndarray):
     """Levels of the roads and of the route as an image with two channels, and the street names to write on it."""
     pose = (longitude, latitude, bearing)
-    tiles = [self._roads.get(x, y) for x, y in sorted(self._tiles(*pose))]
+    if self._roads is None:
+      self._roads = self._make_roads()
+    source = self._roads
+    tiles = [source.get(x, y) for x, y in sorted(self._tiles(source, *pose))]
     roads, path = np.zeros((HEIGHT, WIDTH), np.uint8), np.zeros((HEIGHT, WIDTH), np.uint8)
     if tiles:
       starts, ends, styles = (np.concatenate([tile[i] for tile in tiles]) for i in range(3))
