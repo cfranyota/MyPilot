@@ -143,4 +143,36 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ChestnutLoading", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
     {"ChestnutRetry", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
     {"Version", {PERSISTENT, STRING}},
+
+    // --- MyPilot --- //
+    {"MyPilotTheme", {PERSISTENT, INT, "0"}},  // index into THEMES in selfdrive/ui/mici/theme.py
+
+    // --- ported from sunnypilot --- //
+    {"BlindSpot", {PERSISTENT, BOOL, "0"}},
+    {"BlinkerLateralReengageDelay", {PERSISTENT, INT, "0"}},  // seconds
+    {"BlinkerMinLateralControlSpeed", {PERSISTENT, INT, "20"}},  // mph or km/h
+    {"BlinkerPauseLateralControl", {PERSISTENT, BOOL, "0"}},
+    {"CarParamsSP", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BYTES}},
+    {"CarParamsSPCache", {CLEAR_ON_MANAGER_START, BYTES}},
+    {"CarParamsSPPersistent", {PERSISTENT, BYTES}},
+    {"GreenLightAlert", {PERSISTENT, BOOL, "0"}},
+    {"LeadDepartAlert", {PERSISTENT, BOOL, "0"}},
+    {"Mads", {PERSISTENT, BOOL, "1"}},
+    {"MadsMainCruiseAllowed", {PERSISTENT, BOOL, "1"}},
+    {"MadsSteeringMode", {PERSISTENT, INT, "0"}},
+    {"MadsUnifiedEngagementMode", {PERSISTENT, BOOL, "1"}},
+    {"OffroadMode", {CLEAR_ON_MANAGER_START, BOOL}},
+    {"QuietMode", {PERSISTENT, BOOL, "0"}},
+    {"RoadEdgeLaneChangeEnabled", {PERSISTENT, BOOL, "0"}},
+
+    // read by sunnypilot's opendbc, no menu entries yet
+    {"HyundaiLongitudinalTuning", {PERSISTENT, INT, "0"}},
+    {"SubaruStopAndGo", {PERSISTENT, BOOL, "0"}},
+    {"SubaruStopAndGoManualParkingBrake", {PERSISTENT, BOOL, "0"}},
+    {"TeslaCoopSteering", {PERSISTENT, BOOL, "0"}},
+    {"TeslaMadsScreenButton", {PERSISTENT, INT, "0"}},
+    {"ToyotaEnforceStockLongitudinal", {PERSISTENT, BOOL, "0"}},
+    {"ToyotaEnhancedBsm", {PERSISTENT, BOOL, "0"}},
+    {"ToyotaStopAndGoHack", {PERSISTENT, BOOL, "0"}},
+    {"ToyotaTSS2Smooth", {PERSISTENT, BOOL, "0"}},
 };

@@ -3,54 +3,27 @@ import threading
 import numpy as np
 import raylib_nb as rl
 from collections.abc import Callable
+from typing import Union
 from openpilot.cereal import log
 from openpilot.cereal.visionipc import VisionStreamType
 
 from openpilot.common import qrcode
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.ui.mici.theme import theme
 from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import CabinCameraView
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.widgets.nav_widget import NavWidget
 
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton, LABEL_COLOR
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, RowAction
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigInputDialog, BigConfirmationDialog
+from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
 from openpilot.common.esim.base import Profile
 from openpilot.common.esim.lpa import parse_lpa_activation_code
-from openpilot.system.ui.lib.application import DEFAULT_TEXT_COLOR, FontWeight, MousePos, TextAlignment, gui_app
+from openpilot.system.ui.lib.application import FontWeight, MousePos, TextAlignment, gui_app
 from openpilot.system.ui.lib.cellular_manager import CellularManager
-from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel, gui_label
-from openpilot.system.ui.widgets.scroller import NavRawScrollPanel, NavScroller
-
-
-class ProfileActionButton(Widget):
-  SIZE = 68
-  MARGIN = 10
-  HORIZONTAL_MARGIN = 4
-
-  def __init__(self, callback: Callable, delete: bool = False):
-    super().__init__()
-    self.set_click_callback(callback)
-    self._delete = delete
-    self._trash_txt = gui_app.texture("icons_mici/settings/network/new/trash.png", 25, 30) if delete else None
-
-    self._bg_txt = gui_app.texture("icons_mici/buttons/button_circle.png", self.SIZE, self.SIZE)
-    self._bg_pressed_txt = gui_app.texture("icons_mici/buttons/button_circle_pressed.png", self.SIZE, self.SIZE)
-    self.set_rect(rl.Rectangle(0, 0, self.SIZE + self.HORIZONTAL_MARGIN * 2, self.SIZE + self.MARGIN * 2))
-
-  def _render(self, _):
-    bg_txt = self._bg_pressed_txt if self.is_pressed else self._bg_txt
-    rl.draw_texture_ex(bg_txt, rl.Vector2(self._rect.x + (self._rect.width - self._bg_txt.width) / 2,
-                                self._rect.y + (self._rect.height - self._bg_txt.height) / 2), 0, 1.0, rl.WHITE)
-    color = rl.Color(255, 105, 115, 255) if self._delete else DEFAULT_TEXT_COLOR
-    if not self.enabled:
-      color = rl.Color(color.r, color.g, color.b, 90)
-    if self._trash_txt:
-      rl.draw_texture_ex(self._trash_txt, rl.Vector2(self._rect.x + (self._rect.width - self._trash_txt.width) / 2,
-                                          self._rect.y + (self._rect.height - self._trash_txt.height) / 2), 0, 1.0, color)
-    else:
-      gui_label(self._rect, "Aa", 30, color=color, alignment=TextAlignment.CENTER)
+from openpilot.system.ui.widgets.scroller import NavRawScrollPanel
 
 
 class QRScannerDialog(NavWidget):
@@ -122,12 +95,12 @@ class QRScannerDialog(NavWidget):
     self._camera_view._render(rect)
 
     if not self._camera_view.frame:
-      gui_label(rect, tr("camera starting"), font_size=54, font_weight=FontWeight.BOLD,
+      gui_label(rect, tr("camera starting").capitalize(), font_size=54, font_weight=FontWeight.BOLD,
                 alignment=TextAlignment.CENTER)
     else:
       label_y = rect.y + rect.height * 3 / 4
       label_rect = rl.Rectangle(rect.x, label_y + (rect.height - label_y) / 2 - 20, rect.width, 40)
-      text = "not an LPA code" if rl.get_time() < self._invalid_code_until else "hold QR code to camera"
+      text = "Not an LPA code" if rl.get_time() < self._invalid_code_until else "Hold QR code to camera"
       gui_label(label_rect, text, font_size=32, font_weight=FontWeight.MEDIUM,
                 alignment=TextAlignment.CENTER,
                 color=rl.Color(255, 255, 255, int(255 * 0.9)))
@@ -139,7 +112,7 @@ class InstallingProfileDialog(BigDialog):
   DOT_STEP = 0.6
 
   def __init__(self):
-    super().__init__("installing profile", "please wait...")
+    super().__init__("Installing profile", "Please wait...")
     self._show_time = 0.0
 
   def show_event(self):
@@ -153,17 +126,11 @@ class InstallingProfileDialog(BigDialog):
   def _render(self, _):
     t = (rl.get_time() - self._show_time) % (self.DOT_STEP * 2)
     dots = "." * min(int(t / (self.DOT_STEP / 4)), 3)
-    self._card.set_value(f"please wait{dots}")
+    self._card.set_value(f"Please wait{dots}")
     super()._render(_)
 
 
 class EsimProfileButton(BigButton):
-  SUB_LABEL_DISABLED = rl.Color(255, 255, 255, int(255 * 0.585))
-  CHECK_ICON_COLOR = rl.Color(255, 255, 255, int(255 * 0.9 * 0.65))
-  LABEL_PADDING = 98
-  LABEL_WIDTH = 402 - 98 - 28
-  SUB_LABEL_WIDTH = 402 - BigButton.LABEL_HORIZONTAL_PADDING * 2
-
   def __init__(self, profile: Profile, cellular_manager: CellularManager, profiles_enabled: Callable[[], bool]):
     self._cellular_manager = cellular_manager
     self._profiles_enabled = profiles_enabled
@@ -172,12 +139,10 @@ class EsimProfileButton(BigButton):
     self._profile = profile
 
     self._cell_full_txt = gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 48, 36)
-    self._cell_none_txt = gui_app.texture("icons_mici/settings/network/cell_strength_none.png", 48, 36)
-    self._check_txt = gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", 32, 32)
     self._comma_txt = gui_app.texture("icons_mici/settings/comma_icon.png", 36, 36) if profile.is_comma else None
 
-    self._delete_btn = ProfileActionButton(self._on_delete, delete=True)
-    self._rename_btn = ProfileActionButton(self._on_rename) if not profile.is_comma else None
+    self._delete_btn = RowAction(self._on_delete, icon=gui_app.texture("icons_mici/settings/network/new/trash.png", 25, 30), red=True)
+    self._rename_btn = RowAction(self._on_rename, text="Aa") if not profile.is_comma else None
     self._delete_btn.set_enabled(lambda: not self._locked and not self._cellular_manager.busy and self._show_delete_btn)
     if self._rename_btn:
       self._rename_btn.set_enabled(lambda: not self._locked and not self._cellular_manager.busy)
@@ -192,12 +157,7 @@ class EsimProfileButton(BigButton):
     self._profile = profile
     active = profile.enabled
     self.set_text(profile.display_name)
-    self.set_value("active" if active else "switch")
-
-  def _update_state(self):
-    super()._update_state()
-    self._sub_label.set_color(DEFAULT_TEXT_COLOR if self.enabled else self.SUB_LABEL_DISABLED)
-    self._sub_label.set_font_weight(FontWeight.SEMI_BOLD if self.enabled else FontWeight.ROMAN)
+    self.set_value("Active" if active else "Tap to switch")
 
   @property
   def _locked(self) -> bool:
@@ -209,13 +169,13 @@ class EsimProfileButton(BigButton):
 
   def _on_rename(self):
     current = self._profile.nickname or ""
-    dlg = BigInputDialog("nickname", default_text=current, confirm_callback=self._on_nickname_entered,
+    dlg = BigInputDialog("Enter a nickname...", default_text=current, confirm_callback=self._on_nickname_entered,
                          text_validator=lambda text: bool(text.strip()))
     gui_app.push_widget(dlg)
 
   def _on_delete(self):
     icon = gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64)
-    gui_app.push_widget(BigConfirmationDialog("slide to delete", icon, self._delete_profile, red=True))
+    gui_app.push_widget(BigConfirmationDialog("Slide to delete", icon, self._delete_profile, red=True))
 
   def _delete_profile(self):
     if not self._locked and not self._cellular_manager.busy and self._show_delete_btn:
@@ -235,53 +195,40 @@ class EsimProfileButton(BigButton):
       return
     super()._handle_mouse_release(mouse_pos)
 
-  def _get_label_font_size(self):
-    return 48
+  def _row_alpha(self) -> float:
+    # the active profile can't be tapped, but isn't unavailable
+    return 1.0 if self._profile.enabled and not self._locked else super()._row_alpha()
 
-  def _draw_content(self, btn_y: float):
-    self._label.set_color(self.SUB_LABEL_DISABLED if self._locked else LABEL_COLOR)
-    label_rect = rl.Rectangle(self._rect.x + self.LABEL_PADDING, btn_y + self.LABEL_VERTICAL_PADDING,
-                              self.LABEL_WIDTH, self._rect.height - self.LABEL_VERTICAL_PADDING * 2)
-    self._label.render(label_rect)
+  def _row_value_color(self) -> rl.Color:
+    return theme().accent if self._profile.enabled else theme().sub
 
-    active = self._profile.enabled
-
-    if self.value:
-      sub_label_x = self._rect.x + self.LABEL_HORIZONTAL_PADDING
-      label_y = btn_y + self._rect.height - self.LABEL_VERTICAL_PADDING
-      action_w = self._rename_btn.rect.width if self._rename_btn is not None else 0
-      action_w += self._delete_btn.rect.width if self._show_delete_btn else 0
-      sub_label_w = self.SUB_LABEL_WIDTH - action_w
-      sub_label_height = self._sub_label.get_content_height(sub_label_w)
-
-      if active:
-        check_y = int(label_y - sub_label_height + (sub_label_height - self._check_txt.height) / 2)
-        rl.draw_texture_ex(self._check_txt, rl.Vector2(sub_label_x, check_y), 0.0, 1.0, self.CHECK_ICON_COLOR)
-        sub_label_x += self._check_txt.width + 14
-
-      sub_label_rect = rl.Rectangle(sub_label_x, label_y - sub_label_height, sub_label_w, sub_label_height)
-      self._sub_label.render(sub_label_rect)
-
-    if self._comma_txt:
-      rl.draw_texture_ex(self._comma_txt, rl.Vector2(self._rect.x + 36, btn_y + 38), 0.0, 1.0, rl.WHITE)
-    else:
-      cell_icon = self._cell_full_txt if active else self._cell_none_txt
-      rl.draw_texture_ex(cell_icon, rl.Vector2(self._rect.x + 30, btn_y + 38), 0.0, 1.0, rl.WHITE)
-
-    btn_x = self._rect.x + self._rect.width - (ProfileActionButton.MARGIN - ProfileActionButton.HORIZONTAL_MARGIN)
-    btn_bottom = btn_y + self._rect.height
-    if self._show_delete_btn:
-      btn_x -= self._delete_btn.rect.width
-      self._delete_btn.render(rl.Rectangle(
-        btn_x, btn_bottom - self._delete_btn.rect.height,
-        self._delete_btn.rect.width, self._delete_btn.rect.height,
-      ))
+  def _row_trailing(self) -> list[Union[rl.Texture, RowAction]]:
+    trailing: list[Union[rl.Texture, RowAction]] = []
+    if self._comma_txt is not None:
+      trailing.append(self._comma_txt)
+    elif self._profile.enabled:
+      trailing.append(self._cell_full_txt)
     if self._rename_btn is not None:
-      btn_x -= self._rename_btn.rect.width
-      self._rename_btn.render(rl.Rectangle(
-        btn_x, btn_bottom - self._rename_btn.rect.height,
-        self._rename_btn.rect.width, self._rename_btn.rect.height,
-      ))
+      trailing.append(self._rename_btn)
+    if self._show_delete_btn:
+      trailing.append(self._delete_btn)
+    return trailing
+
+  @staticmethod
+  def _trailing_item_width(item: Union[rl.Texture, RowAction]) -> int:
+    return int(item.rect.width if isinstance(item, RowAction) else item.width)
+
+  def _row_trailing_width(self) -> int:
+    widths = [self._trailing_item_width(item) for item in self._row_trailing()]
+    return sum(widths) + 10 * max(len(widths) - 1, 0)
+
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    for item in self._row_trailing():
+      if isinstance(item, RowAction):
+        item.render_at(x, center_y)
+      else:
+        rl.draw_texture_ex(item, rl.Vector2(x, center_y - item.height / 2), 0.0, 1.0, rl.Color(255, 255, 255, round(255 * alpha)))
+      x += self._trailing_item_width(item) + 10
 
   def set_touch_valid_callback(self, touch_callback: Callable[[], bool]) -> None:
     def action_pressed() -> bool:
@@ -295,7 +242,7 @@ class EsimProfileButton(BigButton):
 class EsimErrorDialog(NavRawScrollPanel):
   def __init__(self, error: str):
     super().__init__()
-    self._title = UnifiedLabel("esim error", font_size=64, font_weight=FontWeight.BOLD)
+    self._title = UnifiedLabel("eSIM error", font_size=64, font_weight=FontWeight.BOLD)
     self._error = UnifiedLabel(error, font_size=36, elide=False)
 
   def _render(self, rect: rl.Rectangle):
@@ -311,16 +258,16 @@ class EsimErrorDialog(NavRawScrollPanel):
     rl.end_scissor_mode()
 
 
-class EsimUI(NavScroller):
+class EsimUI(ListPanel):
   def __init__(self, cellular_manager: CellularManager, profiles_enabled: Callable[[], bool]):
-    super().__init__()
+    super().__init__("eSIM")
 
     self._cellular_manager = cellular_manager
     self._profiles_enabled = profiles_enabled
 
-    self._add_profile_btn = BigButton("add profile", "scan QR code")
+    self._add_profile_btn = BigButton("Add profile", "Scan QR code")
     self._add_profile_btn.set_click_callback(self._on_add_profile)
-    self._scroller.add_widget(self._add_profile_btn)
+    self.add_rows([self._add_profile_btn])
     self._installing_dialog: InstallingProfileDialog | None = None
 
     self._cellular_manager.on_profiles_updated = self._on_profiles_updated
@@ -349,7 +296,7 @@ class EsimUI(NavScroller):
       if btn is None:
         btn = EsimProfileButton(profile, self._cellular_manager, self._profiles_enabled)
         btn.set_click_callback(lambda btn=btn: self._on_profile_clicked(btn.profile))
-        self._scroller.add_widget(btn)
+        self.add_rows([btn])
       else:
         btn.update_profile(profile)
       buttons.append(btn)
@@ -387,7 +334,7 @@ class EsimUI(NavScroller):
     gui_app.push_widget(QRScannerDialog(on_qr_detected=self._on_qr_scanned))
 
   def _on_qr_scanned(self, lpa_code: str):
-    dlg = BigInputDialog("enter a nickname...", text_validator=lambda text: bool(text.strip()),
+    dlg = BigInputDialog("Enter a nickname...", text_validator=lambda text: bool(text.strip()),
                          confirm_callback=lambda nickname: self._download_profile(lpa_code, nickname))
     gui_app.push_widget(dlg)
 

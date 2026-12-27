@@ -2,6 +2,7 @@ from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.parameterized import parameterized
 from openpilot.common.fuzzy import capnp_random_dict, fuzzy_test
 
+from openpilot.cereal import custom
 from opendbc.car.structs import car
 from opendbc.car import DT_CTRL
 from opendbc.car.car_helpers import interfaces
@@ -14,6 +15,7 @@ from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
+from openpilot.selfdrive.car.helpers import convert_to_capnp
 
 ALL_ECUS = tuple(sorted({ecu for ecus in FW_VERSIONS.values() for ecu in ecus} |
                         {ecu for config in FW_QUERY_CONFIGS.values() for ecu in config.extra_ecus}))
@@ -33,19 +35,23 @@ class TestCarInterfaces(OpenpilotTestCase):
       return CarParams.CarFw(ecu=ecu, address=address, subAddress=sub_address or 0, request=fuzzy.choice(ALL_REQUESTS))
 
     CarInterface = interfaces[car_name]
-    car_params = CarInterface.get_params(car_name, fingerprints, fuzzy.list(generate_car_fw),
-                                         alpha_long=fuzzy.boolean(), is_release=False, docs=False)
-    car_interface = CarInterface(car_params)
+    car_fw = fuzzy.list(generate_car_fw)
+    alpha_long = fuzzy.boolean()
+    car_params = CarInterface.get_params(car_name, fingerprints, car_fw, alpha_long=alpha_long, is_release=False, docs=False)
+    car_params_sp = CarInterface.get_params_sp(car_params, car_name, fingerprints, car_fw, alpha_long=alpha_long, is_release_sp=False, docs=False)
+    car_interface = CarInterface(car_params, car_params_sp)
+    car_params_sp = convert_to_capnp(car_interface.CP_SP).as_reader()
     car_params = car_interface.CP.as_reader()
 
     cc_msg = capnp_random_dict(fuzzy, car.CarControl.schema, real_floats=True)
+    CC_SP = custom.CarControlSP.new_message(**capnp_random_dict(fuzzy, custom.CarControlSP.schema, real_floats=True)).as_reader()
     # Run car interface
     now_nanos = 0
     CC = car.CarControl.new_message(**cc_msg)
     CC = CC.as_reader()
     for _ in range(10):
       car_interface.update([])
-      car_interface.apply(CC, now_nanos)
+      car_interface.apply(CC, CC_SP, now_nanos)
       now_nanos += DT_CTRL * 1e9  # 10 ms
 
     CC = car.CarControl.new_message(**cc_msg)
@@ -55,12 +61,12 @@ class TestCarInterfaces(OpenpilotTestCase):
     CC = CC.as_reader()
     for _ in range(10):
       car_interface.update([])
-      car_interface.apply(CC, now_nanos)
+      car_interface.apply(CC, CC_SP, now_nanos)
       now_nanos += DT_CTRL * 1e9  # 10ms
 
     # Test controller initialization
     # TODO: wait until card refactor is merged to run controller a few times
-    LongControl(car_params)
+    LongControl(car_params, car_params_sp)
     if car_params.steerControlType == CarParams.SteerControlType.angle:
       LatControlAngle(car_params, car_interface, DT_CTRL)
     elif car_params.lateralTuning.which() == 'pid':

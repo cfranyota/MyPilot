@@ -12,8 +12,10 @@ from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.mici.onroad.long_indicator import LongIndicator
 from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.mici.onroad.navigation import NavigationPanel, PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
+from openpilot.selfdrive.ui.mici.onroad.side_rail import SideRail
+from openpilot.selfdrive.ui.mici.onroad.status_border import StatusBorder
 from openpilot.selfdrive.ui.mici.onroad.cameraview import CameraView
+from openpilot.selfdrive.ui.mici.theme import draw_card
 from openpilot.system.ui.lib.application import FontWeight, gui_app, MousePos, MouseEvent, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets import Widget
@@ -42,6 +44,9 @@ ROAD_CAM_MIN_SPEED = 10.0  # m/s (22 mph)
 
 CAM_Y_OFFSET = 20
 LEFT_COLUMN_WIDTH = 92
+LEFT_SHADE = rl.Color(0, 0, 0, 130)  # keeps the icons readable over a bright road
+DM_CENTER_Y = 146  # above the steering wheel
+ICON_BACKING = rl.Rectangle(15, 112, 62, 122)
 
 
 class BookmarkIcon(Widget):
@@ -182,12 +187,14 @@ class AugmentedRoadView(CameraView):
     self._alert_renderer = AlertRenderer()
     self._driver_state_renderer = DriverStateRenderer(background=False)
     self._status = StatusFade(0.1)
-    self._confidence_ball = ConfidenceBall()
-    self._offroad_label = UnifiedLabel("start the car", 46, FontWeight.DISPLAY,
+    self._side_rail = SideRail()
+    self._status_border = StatusBorder()
+    self._icon_backing_filter = FirstOrderFilter(0.0, 0.05, 1 / gui_app.target_fps)
+    self._offroad_label = UnifiedLabel("Start the car", 46, FontWeight.DISPLAY,
                                        text_color=rl.Color(255, 255, 255, 255),
                                        alignment=TextAlignment.LEFT,
                                        alignment_vertical=TextAlignmentVertical.TOP)
-    self._offroad_sublabel = UnifiedLabel("to use openpilot", 40, FontWeight.ROMAN,
+    self._offroad_sublabel = UnifiedLabel("to use MyPilot", 40, FontWeight.ROMAN,
                                           text_color=rl.Color(255, 255, 255, int(255 * 0.65)),
                                           alignment=TextAlignment.LEFT)
 
@@ -202,17 +209,21 @@ class AugmentedRoadView(CameraView):
 
     # update offroad label
     if ui_state.panda_type == log.PandaState.PandaType.unknown:
-      self._offroad_label.set_text("openpilot starting")
+      self._offroad_label.set_text("MyPilot starting")
       self._offroad_label.set_font_size(46)
-      self._offroad_sublabel.set_text("system booting")
+      self._offroad_sublabel.set_text("System booting")
+    elif ui_state.always_offroad:
+      self._offroad_label.set_text("Always offroad is on")
+      self._offroad_label.set_font_size(46)
+      self._offroad_sublabel.set_text("Turn it off in Device settings")
     elif ui_state.ignition and not ui_state.started:
-      self._offroad_label.set_text("openpilot can't start")
+      self._offroad_label.set_text("MyPilot can't start")
       self._offroad_label.set_font_size(46)
-      self._offroad_sublabel.set_text("check alerts")
+      self._offroad_sublabel.set_text("Check alerts")
     else:
-      self._offroad_label.set_text("start the car")
+      self._offroad_label.set_text("Start the car")
       self._offroad_label.set_font_size(46)
-      self._offroad_sublabel.set_text("to use openpilot")
+      self._offroad_sublabel.set_text("to use MyPilot")
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     # Don't trigger click callback if bookmark was triggered
@@ -237,12 +248,11 @@ class AugmentedRoadView(CameraView):
     alert_to_render, not_animating_out = self._alert_renderer.will_render()
     show_navigation = ui_state.navigation_enabled and ui_state.nav_destination_set and alert_to_render is None
 
-    # Create inner content area with border padding. Without navigation, the black side panel is on the left
-    side_panel = 0 if show_navigation else SIDE_PANEL_WIDTH
+    # The camera fills the screen, next to the navigation panel if there is one
     self._content_rect = rl.Rectangle(
-      self.rect.x + side_panel,
+      self.rect.x,
       self.rect.y,
-      self.rect.width - (PANEL_WIDTH if show_navigation else SIDE_PANEL_WIDTH),
+      self.rect.width - (PANEL_WIDTH if show_navigation else 0),
       self.rect.height,
     )
 
@@ -262,9 +272,15 @@ class AugmentedRoadView(CameraView):
     self._model_renderer.render(self._content_rect)
 
     # Fade out bottom of overlays for looks
-    rl.draw_texture_ex(self._fade_texture, rl.Vector2(self._content_rect.x, self._content_rect.y), 0.0, 1.0, rl.WHITE)
+    fade = self._fade_texture
+    rl.draw_texture_pro(fade, rl.Rectangle(0, 0, fade.width, fade.height),
+                        rl.Rectangle(self._content_rect.x, self._content_rect.y, max(fade.width, self._content_rect.width), fade.height),
+                        rl.Vector2(0, 0), 0.0, rl.WHITE)
+    rl.draw_rectangle_gradient_h(int(self._content_rect.x), int(self._content_rect.y), LEFT_COLUMN_WIDTH + 28, int(self._content_rect.height),
+                                 LEFT_SHADE, rl.BLANK)
 
     self._hud_renderer.set_can_draw_top_icons(alert_to_render is None)
+    self._hud_renderer.set_compact(show_navigation)
     # critical alerts show a warning icon where the torque bar is
     self._hud_renderer.set_torque_bar_hidden(alert_to_render is not None and alert_to_render.status == log.SelfdriveState.AlertStatus.critical)
     showing = alert_to_render is not None and not not_animating_out
@@ -273,11 +289,21 @@ class AugmentedRoadView(CameraView):
                                                              alert_to_render.visual_alert == VisualAlert.steerRequired)
     self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
     self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
+    self._alert_renderer.set_left_inset(SIDE_PANEL_WIDTH)
     self._alert_renderer.render(self._content_rect)
     self._hud_renderer.render(self._content_rect)
 
-    self._confidence_ball.set_hidden(show_navigation or (alert_to_render is not None and not not_animating_out))
-    self._confidence_ball.render(self._content_rect)
+    # alerts need the whole width
+    self._side_rail.set_hidden(show_navigation or showing)
+    self._side_rail.set_has_lead(self._model_renderer.has_lead)
+    self._side_rail.render(self._content_rect)
+
+    # the icons can be orange too, so keep them off the orange and red of alerts
+    backing = self._icon_backing_filter.update(float(warning))
+    if backing > 1e-2:
+      draw_card(rl.Rectangle(self._content_rect.x + ICON_BACKING.x, self._content_rect.y + ICON_BACKING.y, ICON_BACKING.width, ICON_BACKING.height),
+                rl.Color(0, 0, 0, round(215 * backing)), 22)
+    self._render_left_panel(show_navigation)
 
     # Draw fake rounded border
     rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)
@@ -285,7 +311,8 @@ class AugmentedRoadView(CameraView):
     # End clipping region
     rl.end_scissor_mode()
 
-    self._render_left_panel(show_navigation)
+    self._status_border.set_alert_status(alert_to_render.status if showing else None)
+    self._status_border.render(self._content_rect)
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
@@ -307,22 +334,20 @@ class AugmentedRoadView(CameraView):
     self._offroad_sublabel.render(rl.Rectangle(rect.x, y + label_h + gap, rect.width, sub_h))
 
   def _render_left_panel(self, show_navigation: bool):
-    # DMoji, longitudinal indicator, and steering wheel are centered in the black side panel on the left,
-    # or in a column along the left edge of the camera when navigation takes the side panel
-    left_rect = rl.Rectangle(self._rect.x, self._rect.y, SIDE_PANEL_WIDTH, self._rect.height)
-    if show_navigation:
-      left_rect = rl.Rectangle(self._content_rect.x, self._content_rect.y, LEFT_COLUMN_WIDTH, self._content_rect.height)
+    # DMoji and steering wheel share a column along the left edge, below the set speed.
+    # With navigation there is no side rail, so following distance goes between them
+    left_rect = rl.Rectangle(self._rect.x, self._rect.y, LEFT_COLUMN_WIDTH, self._rect.height)
 
-    # Grey out DMoji when disengaged unless AlwaysOnDM is enabled. In the side panel nothing overlaps it, otherwise it hides under the set speed
+    # Grey out DMoji when disengaged unless AlwaysOnDM is enabled. With navigation it's at the top and hides under the set speed
     self._driver_state_renderer.set_should_draw(not show_navigation or not self._hud_renderer.drawing_top_icons())
     self._driver_state_renderer.set_dimmed(1.0 if not ui_state.started else 0.0 if ui_state.always_on_dm else self._status.weight(UIStatus.DISENGAGED))
     self._driver_state_renderer.set_show_under_alerts(not show_navigation)
-    # the 52px cone is centered 36px from the top left
     dm_size = self._driver_state_renderer.rect.width
-    self._driver_state_renderer.set_position(left_rect.x + (left_rect.width - dm_size) / 2, left_rect.y + 36 - dm_size / 2)
+    dm_y = left_rect.y + (36 if show_navigation else DM_CENTER_Y) - dm_size / 2
+    self._driver_state_renderer.set_position(left_rect.x + (left_rect.width - dm_size) / 2, dm_y)
     self._driver_state_renderer.render()
-    self._long_indicator.set_should_draw(not show_navigation or not self._hud_renderer.drawing_top_icons())
-    self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)
+    self._long_indicator.set_should_draw(show_navigation and not self._hud_renderer.drawing_top_icons())
+    self._long_indicator.set_has_lead(self._model_renderer.has_lead)
     self._long_indicator.render(left_rect)
     self._hud_renderer.render_steering_wheel(left_rect)
 

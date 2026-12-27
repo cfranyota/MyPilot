@@ -1,22 +1,23 @@
 import abc
 import math
-import re
 import raylib_nb as rl
 from typing import Union
 from collections.abc import Callable
 from openpilot.system.ui.widgets.nav_widget import NavWidget
-from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets.mici_keyboard import MiciKeyboard
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos
-from openpilot.system.ui.widgets.slider import RedBigSlider, BigSlider
+from openpilot.system.ui.widgets.slider import BigSlider
 from openpilot.common.filter_simple import FirstOrderFilter
-from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton, GreyBigButton
+from openpilot.selfdrive.ui.mici.theme import draw_card, theme, with_alpha
+from openpilot.selfdrive.ui.mici.widgets.button import BigCircleButton, GreyBigButton, TextRow
+from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
 
 DEBUG = False
 
 PADDING = 20
+SLIDER_RED = rl.Color(232, 0, 28, 255)
 
 
 class BigDialogBase(NavWidget, abc.ABC):
@@ -39,29 +40,29 @@ class BigDialog(BigDialogBase):
     ))
 
 
-class SettingDescriptionDialog(NavScroller):
+class SettingDescriptionDialog(ListPanel):
   def __init__(self, title: str, description: str, icon: Union[rl.Texture, None] = None):
-    super().__init__()
-    cards = [GreyBigButton(title, "scroll for details", icon or gui_app.texture("icons_mici/setup/green_info.png", 64, 64))]
-    # Explicit lines are authored cards; otherwise prefer sentence boundaries.
-    paragraphs = description.splitlines() if "\n" in description else re.split(r"(?<=[.!?])\s+", description.strip())
-    # Measure each card so longer text still fits with the actual font and padding.
-    for sentence in paragraphs:
-      card = GreyBigButton("", "")
-      words: list[str] = []
-      for word in sentence.split():
-        card.set_value(" ".join([*words, word]))
-        height = card._sub_label.get_content_height(card._subtitle_width_hint())
-        if words and height > card.rect.height - 2 * card.LABEL_VERTICAL_PADDING:
-          card.set_value(" ".join(words))
-          cards.append(card)
-          card = GreyBigButton("", "")
-          words = []
-        words.append(word)
-      if words:
-        card.set_value(" ".join(words))
-        cards.append(card)
-    self._scroller.add_widgets(cards)
+    super().__init__("About", icon)
+    self.add_rows([TextRow(title), *(TextRow("", paragraph) for paragraph in description.splitlines())])
+
+
+class ConfirmSlider(BigSlider):
+  """Slider in the theme's colors, or red for things that can't be undone"""
+  def __init__(self, title: str, icon: rl.Texture, confirm_callback: Callable[[], None], red: bool = False):
+    super().__init__(title, icon, confirm_callback=confirm_callback)
+    self._red = red
+
+  def _arrow_color(self, color: rl.Color) -> rl.Color:
+    return color if self._red else with_alpha(theme().on_accent, color.a / 255)
+
+  def _draw_background(self, x: float, y: float, color: rl.Color):
+    # the circle has the same inset on every side
+    draw_card(rl.Rectangle(x, y, self._bg_txt.width, self._bg_txt.height), with_alpha(theme().card, color.a / 255), self._bg_txt.height / 2)
+
+  def _draw_circle(self, x: float, y: float, scale: float, pressed: bool, color: rl.Color):
+    fill = SLIDER_RED if self._red else theme().accent
+    radius = self._circle_bg_txt.width * scale / 2
+    rl.draw_circle_v(rl.Vector2(x + radius, y + radius), radius - 10, with_alpha(fill, (0.8 if pressed else 1.0) * color.a / 255))
 
 
 class BigConfirmationDialog(BigDialogBase):
@@ -71,11 +72,7 @@ class BigConfirmationDialog(BigDialogBase):
     self._confirm_callback = confirm_callback
     self._exit_on_confirm = exit_on_confirm
 
-    self._slider: BigSlider | RedBigSlider
-    if red:
-      self._slider = self._child(RedBigSlider(title, icon, confirm_callback=self._on_confirm))
-    else:
-      self._slider = self._child(BigSlider(title, icon, confirm_callback=self._on_confirm))
+    self._slider = self._child(ConfirmSlider(title, icon, self._on_confirm, red=red))
     self._slider.set_enabled(lambda: self.enabled and not self.is_dismissing)  # for nav stack + NavWidget
 
   def _on_confirm(self):
@@ -193,7 +190,7 @@ class BigInputDialog(BigDialogBase):
     else:
       cursor_x = text_field_rect.x - 6
     rl.draw_rectangle_rounded(rl.Rectangle(cursor_x, text_field_rect.y, 4, text_size.y),
-                              1, 4, rl.Color(255, 255, 255, int(255 * blink_alpha)))
+                              1, 4, with_alpha(theme().accent, blink_alpha))
 
     # draw backspace icon with nice fade
     self._backspace_img_alpha.update(255 * bool(text))

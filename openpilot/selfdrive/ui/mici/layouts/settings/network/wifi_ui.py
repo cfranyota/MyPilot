@@ -4,12 +4,15 @@ import raylib_nb as rl
 from collections.abc import Callable
 
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.ui.mici.theme import theme
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigInputDialog, BigConfirmationDialog
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton, LABEL_COLOR
-from openpilot.system.ui.lib.application import gui_app, MousePos, FontWeight
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, RowAction
+from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
+from openpilot.system.ui.lib.application import gui_app, MousePos
 from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.system.ui.lib.wifi_manager import WifiManager, Network, SecurityType, normalize_ssid
+
+WARNING_ORANGE = rl.Color(255, 115, 0, 255)
 
 
 class LoadingAnimation(Widget):
@@ -48,6 +51,7 @@ class WifiIcon(Widget):
 
     self._network: Network = network
     self._network_missing = False  # if network disappeared from scan results
+    self._opacity = 1.0
 
   def update_network(self, network: Network):
     self._network = network
@@ -55,11 +59,15 @@ class WifiIcon(Widget):
   def set_network_missing(self, missing: bool):
     self._network_missing = missing
 
+  def set_opacity(self, opacity: float):
+    self._opacity = opacity
+
   @staticmethod
   def get_strength_icon_idx(strength: int) -> int:
     return round(strength / 100 * 2)
 
   def _render(self, _):
+    color = rl.Color(255, 255, 255, round(255 * self._opacity))
     # Determine which wifi strength icon to use
     strength = self.get_strength_icon_idx(self._network.strength)
     if self._network_missing:
@@ -71,20 +79,16 @@ class WifiIcon(Widget):
     else:
       strength_icon = self._wifi_low_txt
 
-    rl.draw_texture_ex(strength_icon, rl.Vector2(self._rect.x, self._rect.y + self._rect.height - strength_icon.height), 0.0, 1.0, rl.WHITE)
+    rl.draw_texture_ex(strength_icon, rl.Vector2(self._rect.x, self._rect.y + self._rect.height - strength_icon.height), 0.0, 1.0, color)
 
     # Render lock icon at lower right of wifi icon if secured
     if self._network.security_type not in (SecurityType.OPEN, SecurityType.UNSUPPORTED):
       lock_x = self._rect.x + self._rect.width - self._lock_txt.width
       lock_y = self._rect.y + self._rect.height - self._lock_txt.height + 6
-      rl.draw_texture_ex(self._lock_txt, rl.Vector2(lock_x, lock_y), 0.0, 1.0, rl.WHITE)
+      rl.draw_texture_ex(self._lock_txt, rl.Vector2(lock_x, lock_y), 0.0, 1.0, color)
 
 
 class WifiButton(BigButton):
-  LABEL_PADDING = 98
-  LABEL_WIDTH = 402 - 98 - 28  # button width - left padding - right padding
-  SUB_LABEL_WIDTH = 402 - BigButton.LABEL_HORIZONTAL_PADDING * 2
-
   def __init__(self, network: Network, wifi_manager: WifiManager):
     super().__init__(normalize_ssid(network.ssid), scroll=True)
 
@@ -93,7 +97,6 @@ class WifiButton(BigButton):
 
     self._wifi_icon = WifiIcon(network)
     self._forget_btn = ForgetButton(self._forget_network)
-    self._check_txt = gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", 32, 32)
 
     # Eager state (not sourced from Network)
     self._network_missing = False
@@ -148,45 +151,24 @@ class WifiButton(BigButton):
       return
     super()._handle_mouse_release(mouse_pos)
 
-  def _get_label_font_size(self):
-    return 48
+  def _row_alpha(self) -> float:
+    # rows that are in use can't be tapped, but aren't unavailable
+    return 1.0 if self._is_connected or self._is_connecting or self._network_forgetting else super()._row_alpha()
 
-  def _draw_content(self, btn_y: float):
-    self._label.set_color(LABEL_COLOR)
-    label_rect = rl.Rectangle(self._rect.x + self.LABEL_PADDING, btn_y + self.LABEL_VERTICAL_PADDING,
-                              self.LABEL_WIDTH, self._rect.height - self.LABEL_VERTICAL_PADDING * 2)
-    self._label.render(label_rect)
+  def _row_value_color(self) -> rl.Color:
+    if self._wrong_password:
+      return WARNING_ORANGE
+    return theme().accent if self._is_connected and not self._network_forgetting else theme().sub
 
-    if self.value:
-      sub_label_x = self._rect.x + self.LABEL_HORIZONTAL_PADDING
-      label_y = btn_y + self._rect.height - self.LABEL_VERTICAL_PADDING
-      sub_label_w = self.SUB_LABEL_WIDTH - (self._forget_btn.rect.width if self._show_forget_btn else 0)
-      sub_label_height = self._sub_label.get_content_height(sub_label_w)
+  def _row_trailing_width(self) -> int:
+    return int(self._wifi_icon.rect.width + (self._forget_btn.rect.width + 10 if self._show_forget_btn else 0))
 
-      if self._is_connected and not self._network_forgetting:
-        check_y = int(label_y - sub_label_height + (sub_label_height - self._check_txt.height) / 2)
-        rl.draw_texture_ex(self._check_txt, rl.Vector2(sub_label_x, check_y), 0.0, 1.0, rl.Color(255, 255, 255, int(255 * 0.9 * 0.65)))
-        sub_label_x += self._check_txt.width + 14
-
-      sub_label_rect = rl.Rectangle(sub_label_x, label_y - sub_label_height, sub_label_w, sub_label_height)
-      self._sub_label.render(sub_label_rect)
-
-    # Wifi icon
-    self._wifi_icon.render(rl.Rectangle(
-      self._rect.x + 30,
-      btn_y + 30,
-      self._wifi_icon.rect.width,
-      self._wifi_icon.rect.height,
-    ))
-
-    # Forget button
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    icon = self._wifi_icon.rect
+    self._wifi_icon.set_opacity(alpha)
+    self._wifi_icon.render(rl.Rectangle(x, center_y - icon.height / 2, icon.width, icon.height))
     if self._show_forget_btn:
-      self._forget_btn.render(rl.Rectangle(
-        self._rect.x + self._rect.width - self._forget_btn.rect.width,
-        btn_y + self._rect.height - self._forget_btn.rect.height,
-        self._forget_btn.rect.width,
-        self._forget_btn.rect.height,
-      ))
+      self._forget_btn.render_at(x + icon.width + 10, center_y)
 
   def set_touch_valid_callback(self, touch_callback: Callable[[], bool]) -> None:
     super().set_touch_valid_callback(lambda: touch_callback() and not self._forget_btn.is_pressed)
@@ -210,73 +192,51 @@ class WifiButton(BigButton):
     if any((self._network_missing, self._is_connecting, self._is_connected, self._network_forgetting,
             self._network.security_type == SecurityType.UNSUPPORTED)):
       self.set_enabled(False)
-      self._sub_label.set_color(rl.Color(255, 255, 255, int(255 * 0.585)))
-      self._sub_label.set_font_weight(FontWeight.ROMAN)
 
       if self._network_forgetting:
-        self.set_value("forgetting...")
+        self.set_value("Forgetting...")
       elif self._is_connecting:
-        self.set_value("starting..." if self._network.is_tethering else "connecting...")
+        self.set_value("Starting..." if self._network.is_tethering else "Connecting...")
       elif self._is_connected:
-        self.set_value("tethering" if self._network.is_tethering else "connected")
+        self.set_value("Tethering" if self._network.is_tethering else "Connected")
       elif self._network_missing:
         # after connecting/connected since NM will still attempt to connect/stay connected for a while
-        self.set_value("not in range")
+        self.set_value("Not in range")
       else:
-        self.set_value("unsupported")
+        self.set_value("Unsupported")
 
     else:  # saved, wrong password, or unknown
-      self.set_value("wrong password" if self._wrong_password else "connect")
+      self.set_value("Wrong password" if self._wrong_password else "Saved" if self._is_saved else "")
       self.set_enabled(True)
-      self._sub_label.set_color(rl.Color(255, 255, 255, int(255 * 0.9)))
-      self._sub_label.set_font_weight(FontWeight.SEMI_BOLD)
 
 
-class ForgetButton(Widget):
-  MARGIN = 12  # bottom and right
-
+class ForgetButton(RowAction):
   def __init__(self, forget_network: Callable):
-    super().__init__()
-    self._forget_network = forget_network
-
-    self._bg_txt = gui_app.texture("icons_mici/settings/network/new/forget_button.png", 84, 84)
-    self._bg_pressed_txt = gui_app.texture("icons_mici/settings/network/new/forget_button_pressed.png", 84, 84)
-    self._trash_txt = gui_app.texture("icons_mici/settings/network/new/trash.png", 29, 35)
-    self.set_rect(rl.Rectangle(0, 0, 84 + self.MARGIN * 2, 84 + self.MARGIN * 2))
-
-  def _handle_mouse_release(self, mouse_pos: MousePos):
-    super()._handle_mouse_release(mouse_pos)
-    dlg = BigConfirmationDialog("slide to forget", gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64), self._forget_network, red=True)
-    gui_app.push_widget(dlg)
-
-  def _render(self, _):
-    bg_txt = self._bg_pressed_txt if self.is_pressed else self._bg_txt
-    rl.draw_texture_ex(bg_txt, rl.Vector2(self._rect.x + (self._rect.width - self._bg_txt.width) / 2,
-                                self._rect.y + (self._rect.height - self._bg_txt.height) / 2), 0, 1.0, rl.WHITE)
-
-    trash_x = self._rect.x + (self._rect.width - self._trash_txt.width) / 2
-    trash_y = self._rect.y + (self._rect.height - self._trash_txt.height) / 2
-    rl.draw_texture_ex(self._trash_txt, rl.Vector2(trash_x, trash_y), 0, 1.0, rl.WHITE)
+    super().__init__(lambda: gui_app.push_widget(BigConfirmationDialog(
+      "Slide to forget", gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64), forget_network, red=True)),
+      icon=gui_app.texture("icons_mici/settings/network/new/trash.png", 25, 30), red=True)
 
 
 class ScanningButton(BigButton):
   def __init__(self):
-    super().__init__("", "searching for networks")
+    super().__init__("", "Searching for networks")
     self.set_enabled(False)
     self._loading_animation = LoadingAnimation()
 
-  def _draw_content(self, btn_y: float):
-    super()._draw_content(btn_y)
-    anim = self._loading_animation
-    x = self._rect.x + self._rect.width - anim.rect.width - 40
-    y = btn_y + self._rect.height - anim.rect.height - 30
-    anim.set_position(x, y)
-    anim.render()
+  def _row_alpha(self) -> float:
+    return 1.0
+
+  def _row_trailing_width(self) -> int:
+    return int(self._loading_animation.rect.width)
+
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    self._loading_animation.set_position(x, center_y - self._loading_animation.rect.height / 2)
+    self._loading_animation.render()
 
 
-class WifiUIMici(NavScroller):
+class WifiUIMici(ListPanel):
   def __init__(self, wifi_manager: WifiManager):
-    super().__init__()
+    super().__init__("Wi-Fi")
 
     self._scanning_btn = ScanningButton()
 
@@ -315,7 +275,7 @@ class WifiUIMici(NavScroller):
       else:
         btn = WifiButton(network, self._wifi_manager)
         btn.set_click_callback(lambda ssid=network.ssid: self._connect_to_network(ssid))
-        self._scroller.add_widget(btn)
+        self.add_rows([btn])
 
     if re_sort:
       # Remove stale buttons and sort to match scan order, preserving eager state
@@ -332,7 +292,7 @@ class WifiUIMici(NavScroller):
     if self._scanning_btn in items:
       items.append(items.pop(items.index(self._scanning_btn)))
     else:
-      self._scroller.add_widget(self._scanning_btn)
+      self.add_rows([self._scanning_btn])
 
   def _connect_with_password(self, ssid: str, password: str):
     self._wifi_manager.connect_to_network(ssid, password)
@@ -362,7 +322,7 @@ class WifiUIMici(NavScroller):
           break
       return
 
-    dlg = BigInputDialog("enter password...", "", minimum_length=8,
+    dlg = BigInputDialog("Enter password...", "", minimum_length=8,
                          confirm_callback=lambda _password: self._connect_with_password(ssid, _password))
     gui_app.push_widget(dlg)
 

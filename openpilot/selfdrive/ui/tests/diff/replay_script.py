@@ -232,11 +232,6 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
   DURATION = 5
   SWIPE_WAIT = FPS * 3 // 4
 
-  def click(times: int = 1, wait_after: int = WAIT_SHORT) -> None:
-    """Click at the center of the screen the given number of times with optional delay after."""
-    for _ in range(times):
-      script.click(*center, wait_after=wait_after)
-
   def press(x: int, y: int, duration_frames: int = DURATION, wait_after: int = WAIT_SHORT) -> None:
     """Perform a drag with no movement to simulate a left_down mouse event at the given position for the specified duration and delay after."""
     script.drag(x, y, (0, 0), 0, duration_frames, wait_after=wait_after)
@@ -258,7 +253,6 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
     script.drag(*bottom, DIR_UP, distance, duration_frames, wait_after)
 
   ActionFn = Callable[[], None] | None
-  Cases = list[ActionFn]
 
   def run_actions(*actions: ActionFn, after_each: ActionFn = None) -> None:
     """Helper function to run a sequence of actions in order for interaction tests, calling after_each callback after each action if provided."""
@@ -267,14 +261,6 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
         action()
       if after_each is not None:
         after_each()
-
-  def explore_setting(*actions: ActionFn) -> None:
-    """Helper function to open a settings item, run the given actions, and go back."""
-    run_actions(click, *actions, swipe_down)  # open, interact, go back
-
-  def scroll_through_cases(cases: Cases) -> None:
-    """Helper function to explore a panel by calling the interaction callbacks for each item/page before swiping to the next one."""
-    run_actions(*cases, after_each=lambda: swipe_left(210, 10))  # swipe to roughly the center of the next toggle after each case
 
   def interact_keyboard() -> None:
     """Interact with the keyboard in various ways to test different actions and states.
@@ -300,55 +286,43 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
     script.wait(WAIT_SHORT)  # wait for confirm to enable
     press(*CONFIRM)
 
-  toggle_cases: Cases = [
-    lambda: click(times=3, wait_after=FAST_CLICK),  # first toggle is personality, which has 3 states
-    None, None, None,  # skip other toggles to save time
-    lambda: click(times=2, wait_after=FAST_CLICK),  # test final toggle (enable openpilot)
-  ]
+  # the menu is a 3x2 grid, and each menu is a list with a back arrow on the left
+  FIRST_ROW, SECOND_ROW = (300, 60), (300, 165)
+  MENUS = {"Drive": (90, 60), "Steer": (268, 60), "Look": (446, 60), "Alerts": (90, 180), "Device": (268, 180), "Home": (446, 180)}
 
-  network_cases: Cases = [
-    explore_setting,  # select wifi (just open and close)
-    None, None,
-    lambda: run_actions(click, interact_keyboard),  # tether password keyboard
-  ]
+  def back() -> None:
+    script.click(56, 60, wait_after=SWIPE_WAIT)
 
-  device_cases: Cases = [
-    None,
-    click,  # update
-    explore_setting,  # pairing (just open and close)
-    None, None, None,  # metric, record cabin camera, record mic
-    lambda: explore_setting(
-      # training guide
-      lambda: swipe_left(width * 2), click,  # first page, click next
-      lambda: swipe_left(width * 2), swipe_down  # second page, go back (TODO: make driver cam preview work)
-    ),
-    None,  # TODO: preview cabin camera; enabling this causes MultiplePublishersError later in onroad alert tests
-    lambda: explore_setting(swipe_left),  # terms & conditions (swipe to view QR code)
-    lambda: explore_setting(lambda: swipe_up(height * 3), lambda: swipe_down(height * 3)),  # regulatory info
-    lambda: run_actions(click, lambda: swipe_left(width)),  # reset calibration confirm (goes back automatically)
-    lambda: explore_setting(lambda: swipe_left(width)),  # uninstall
-    lambda: run_actions(
-      lambda: explore_setting(lambda: swipe_left(width)),  # reboot
-      lambda: script.click(430, 120), lambda: swipe_left(width), swipe_down,  # shutdown
-    ),
-  ]
+  def explore_menu(name: str, *actions: ActionFn) -> None:
+    """Open a menu, run the actions, scroll to the end, and go back."""
+    script.click(*MENUS[name], wait_after=WAIT_LONG)
+    run_actions(*actions, swipe_up, swipe_up, swipe_up, back)
 
-  developer_cases: Cases = [
-    lambda: click(times=2, wait_after=FAST_CLICK),  # toggle ssh mode
-    explore_setting,  # SSH keys keyboard (just open and close)
-    None,  # joystick mode
-    lambda: click(wait_after=FAST_CLICK),  # longitudinal maneuver mode (disabled; should do nothing)
-    lambda: click(times=2, wait_after=FAST_CLICK),  # toggle UI debug mode
-  ]
+  def explore_page(row: tuple[int, int], *actions: ActionFn) -> None:
+    """Open a page from a row, run the actions, scroll to the end, and go back."""
+    script.click(*row, wait_after=WAIT_LONG)
+    run_actions(*actions, swipe_up, swipe_up, back)
 
-  settings_cases: Cases = [
-    lambda: scroll_through_cases(toggle_cases),
-    lambda: scroll_through_cases(network_cases),
-    lambda: scroll_through_cases(device_cases),
-    lambda: script.wait(WAIT_SHORT),  # pairing
-    lambda: run_actions(lambda: swipe_left(width * 3), lambda: swipe_right(width * 3)),  # firehose (scroll through cards and back)
-    lambda: scroll_through_cases(developer_cases),
-  ]
+  def explore_description(row: tuple[int, int]) -> None:
+    """Hold a row to read about it, and go back."""
+    press(*row, duration_frames=FPS, wait_after=WAIT_LONG)
+    back()
+
+  def explore_tethering_password() -> None:
+    """Drag slowly so the list stops with the fifth row at the top, and type a password."""
+    for _ in range(2):
+      script.drag(300, 220, DIR_UP, 208, FPS, SWIPE_WAIT)
+    script.click(*FIRST_ROW, wait_after=WAIT_LONG)
+    interact_keyboard()
+
+  def explore_menus() -> None:
+    explore_menu("Drive", lambda: [script.click(*FIRST_ROW, wait_after=FAST_CLICK) for _ in range(3)])  # personality has 3 states
+    explore_menu("Steer", lambda: explore_description(FIRST_ROW), lambda: [script.click(*FIRST_ROW, wait_after=FAST_CLICK) for _ in range(2)])
+    # see every menu in every theme's colors, ending on the default
+    for _ in range(3):
+      explore_menu("Look", lambda: script.click(*FIRST_ROW))
+    explore_menu("Alerts", lambda: [script.click(*FIRST_ROW, wait_after=FAST_CLICK) for _ in range(2)])
+    explore_menu("Device", lambda: explore_page(FIRST_ROW, lambda: explore_page(FIRST_ROW), explore_tethering_password), lambda: explore_page(SECOND_ROW))
 
   # === Homescreen === #
   script.wait(WAIT_SHORT)
@@ -365,15 +339,16 @@ def build_mici_script(pm: PubMaster, main_layout, script: Script) -> None:
     main_layout._alerts_layout._refresh_state()
 
   script.setup(setup_offroad_alerts_and_refresh)  # show alerts pill
-  script.click(width - 60, height - 20, wait_after=WAIT_SHORT)  # open alerts
+  script.click(width // 3, height // 2, wait_after=WAIT_SHORT)  # open alerts
   swipe_up(height)  # scroll alerts
-  swipe_down()  # back to the top
+  swipe_down(wait_after=WAIT_LONG)  # back to the top
   swipe_down(wait_after=WAIT_SHORT)  # close alerts
 
   # === Settings === #
-  click()  # open settings
-  scroll_through_cases([lambda case=case: explore_setting(case) for case in settings_cases])  # explore settings
-  swipe_down()  # back to home
+  MENU_BUTTON = (width - 60, height // 2)
+  script.click(*MENU_BUTTON, wait_after=WAIT_LONG)
+  explore_menus()
+  script.click(*MENUS["Home"], wait_after=WAIT_LONG)  # back to home
 
   # === Onroad ===
   script.set_send(lambda: send_onroad(pm))

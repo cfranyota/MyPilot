@@ -11,12 +11,14 @@ from openpilot.system.ui.widgets.layouts import HBoxLayout
 from openpilot.system.ui.widgets.icon_widget import IconWidget
 from openpilot.system.ui.widgets.label import UnifiedLabel, gui_label
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
+from openpilot.selfdrive.ui.mici.theme import INK, draw_card, theme, with_alpha
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
 from openpilot.common.version import RELEASE_BRANCHES
 
 HEAD_BUTTON_FONT_SIZE = 40
-HOME_PADDING = 8
-ALERTS_ZONE_WIDTH = 180
+HOME_PADDING = 24
+MENU_BUTTON_WIDTH = 96
+MENU_BUTTON_MARGIN = 16
 
 # wake animation: (start, duration, slide distance) in seconds and px
 WAKE_TITLE = (0.0, 0.8, 44)
@@ -126,10 +128,38 @@ class NetworkIcon(Widget):
     rl.draw_texture_ex(draw_net_txt, rl.Vector2(draw_x, draw_y), 0.0, 1.0, rl.Color(255, 255, 255, int(255 * 0.9)))
 
 
+class MenuButton(Widget):
+  """Opens the menu, drawn as two lines"""
+  def __init__(self):
+    super().__init__()
+    self._click_delay = 0.075
+
+  def _render(self, rect: rl.Rectangle):
+    t = theme()
+    draw_card(rect, with_alpha(t.accent, 0.7) if self.is_pressed else t.accent, 28)
+    x, y = rect.x + rect.width / 2, rect.y + rect.height / 2
+    for line_y in (y - 9, y + 9):
+      rl.draw_rectangle_rounded(rl.Rectangle(x - 20, line_y - 3, 40, 6), 1.0, 6, t.on_accent)
+
+
+def home_status(alert_count: int) -> str:
+  if ui_state.panda_type == log.PandaState.PandaType.unknown:
+    return "Starting up"
+  if ui_state.always_offroad:
+    return "Always offroad is on"
+  if ui_state.started:
+    return "Driving"
+  if alert_count > 0:
+    return "Check alerts"
+  if ui_state.ignition:
+    return "Can't start"
+  return "Ready to drive"
+
+
 class MiciHomeLayout(Widget):
   def __init__(self):
     super().__init__()
-    self._on_settings_click: Callable | None = None
+    self._on_drive_click: Callable | None = None
     self._on_alerts_click: Callable | None = None
     self._alert_count_callback: Callable[[], int] | None = None
 
@@ -145,7 +175,6 @@ class MiciHomeLayout(Widget):
     self._alerts_pill = AlertsPill()
 
     self._status_bar_layout = HBoxLayout([
-      IconWidget("icons_mici/settings.png", (48, 48), opacity=0.9),
       NetworkIcon(),
       self._usb_icon,
       self._chestnut_icon,
@@ -155,12 +184,14 @@ class MiciHomeLayout(Widget):
       self._mic_icon,
     ], spacing=18)
 
-    self._openpilot_label = UnifiedLabel("openpilot", font_size=96, font_weight=FontWeight.DISPLAY, max_width=480, wrap_text=False)
-    self._version_label = UnifiedLabel("", font_size=36, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
-    self._large_version_label = UnifiedLabel("", font_size=64, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
-    self._date_label = UnifiedLabel("", font_size=36, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
-    self._branch_label = UnifiedLabel("", font_size=36, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, scroll=True)
-    self._version_commit_label = UnifiedLabel("", font_size=36, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
+    self._menu_button = self._child(MenuButton())
+    self._menu_button.set_enabled(lambda: self.enabled)
+    self._menu_button.set_touch_valid_callback(self._touch_valid)
+
+    text_width = gui_app.width - HOME_PADDING - MENU_BUTTON_WIDTH - MENU_BUTTON_MARGIN * 2
+    self._title_label = UnifiedLabel("MyPilot", font_size=88, font_weight=FontWeight.DISPLAY, max_width=text_width, wrap_text=False, letter_spacing=-0.04)
+    self._status_label = UnifiedLabel("", font_size=34, font_weight=FontWeight.SEMI_BOLD, max_width=text_width, wrap_text=False)
+    self._version_label = UnifiedLabel("", font_size=28, font_weight=FontWeight.ROMAN, max_width=text_width, wrap_text=False)
 
     self._wake_pending = True  # greet on boot
     self._wake_start: float | None = None
@@ -179,20 +210,27 @@ class MiciHomeLayout(Widget):
     if progress < 1.0:
       rl.draw_rectangle_rec(rect, rl.Color(0, 0, 0, int(255 * (1.0 - progress))))
 
-  def set_callbacks(self, on_settings: Callable | None = None, on_alerts: Callable | None = None,
+  def set_callbacks(self, on_settings: Callable | None = None, on_drive: Callable | None = None, on_alerts: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
                     alert_icon_callback: Callable[[], rl.Texture | None] | None = None):
-    self._on_settings_click = on_settings
+    self._menu_button.set_click_callback(on_settings)
+    self._on_drive_click = on_drive
     self._on_alerts_click = on_alerts
     self._alert_count_callback = alert_count_callback
     self._alerts_pill.set_alert_count_callback(alert_count_callback, alert_icon_callback)
 
+  def _alert_count(self) -> int:
+    return self._alert_count_callback() if self._alert_count_callback else 0
+
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    if mouse_pos.x - self.rect.x > self.rect.width - ALERTS_ZONE_WIDTH:
-      if self._on_alerts_click and self._alert_count_callback and self._alert_count_callback() > 0:
+    if mouse_pos.x >= self._menu_button.rect.x - MENU_BUTTON_MARGIN / 2:
+      return  # the menu button handles it
+    # alerts first, so they aren't missed. the driving screen is also a swipe away
+    if self._alert_count() > 0:
+      if self._on_alerts_click:
         self._on_alerts_click()
-    elif self._on_settings_click:
-      self._on_settings_click()
+    elif self._on_drive_click:
+      self._on_drive_click()
 
   def _get_version_text(self) -> tuple[str, str, str, str] | None:
     version = ui_state.params.get("Version")
@@ -218,41 +256,30 @@ class MiciHomeLayout(Widget):
       self._wake_pending = False
       self._wake_start = rl.get_time()
 
-    # TODO: why is there extra space here to get it to be flush?
-    text_pos = rl.Vector2(self.rect.x - 2 + HOME_PADDING, self.rect.y - 16)
+    t = theme()
+    x = self.rect.x + HOME_PADDING
     title_progress = self._wake_progress(*WAKE_TITLE[:2])
-    title_y = text_pos.y + WAKE_TITLE[2] * (1.0 - title_progress) ** 3
-    self._openpilot_label.set_position(text_pos.x, title_y)
-    self._openpilot_label.render()
-    self._fade_in(rl.Rectangle(self.rect.x, title_y, self.rect.width, self._openpilot_label.font_size + 16), title_progress)
+    title_y = self.rect.y + 2 + WAKE_TITLE[2] * (1.0 - title_progress) ** 3
+    self._title_label.set_color(INK)
+    self._title_label.set_position(x - 3, title_y)
+    self._title_label.render()
+    self._fade_in(rl.Rectangle(self.rect.x, title_y, self.rect.width, 106), title_progress)
+
+    text_progress = self._wake_progress(*WAKE_VERSION[:2])
+    text_y = self.rect.y + 104 + WAKE_VERSION[2] * (1.0 - text_progress) ** 3
+    self._status_label.set_text(home_status(self._alert_count()))
+    self._status_label.set_color(t.accent)
+    self._status_label.set_position(x, text_y)
+    self._status_label.render()
 
     if self._version_text is not None:
-      # release branch
-      release_branch = self._version_text[1] in RELEASE_BRANCHES
-      version_progress = self._wake_progress(*WAKE_VERSION[:2])
-      version_y = text_pos.y + self._openpilot_label.font_size + 16 + WAKE_VERSION[2] * (1.0 - version_progress) ** 3
-      version_pos = rl.Rectangle(text_pos.x, version_y, 100, 44)
-      self._version_label.set_text(self._version_text[0])
-      self._version_label.set_position(version_pos.x, version_pos.y)
-      self._version_label.render()
-
-      self._date_label.set_text(" " + self._version_text[3])
-      self._date_label.set_position(version_pos.x + self._version_label.text_width + 10, version_pos.y)
-      self._date_label.render()
-
-      self._branch_label.set_max_width(gui_app.width - self._version_label.text_width - self._date_label.text_width - 32)
-      self._branch_label.set_text(" " + ("release" if release_branch else self._version_text[1]))
-      self._branch_label.set_position(version_pos.x + self._version_label.text_width + self._date_label.text_width + 20, version_pos.y)
-      self._branch_label.render()
-
-      if not release_branch:
-        # 2nd line
-        self._version_commit_label.set_text(self._version_text[2])
-        self._version_commit_label.set_position(version_pos.x, version_pos.y + self._date_label.font_size + 7)
-        self._version_commit_label.render()
-
-      version_h = self._date_label.font_size * (1 if release_branch else 2) + 7
-      self._fade_in(rl.Rectangle(self.rect.x, version_y, self.rect.width, version_h), version_progress)
+      # the software menu also shows the commit
+      version, branch, _, date = self._version_text
+      self._version_label.set_text("  ".join(filter(None, (version, date) if branch in RELEASE_BRANCHES else (version, date, branch))))
+    self._version_label.set_color(t.sub)
+    self._version_label.set_position(x, text_y + 42)
+    self._version_label.render()
+    self._fade_in(rl.Rectangle(self.rect.x, text_y, self.rect.width, 80), text_progress)
 
     # ***** Center-aligned bottom section icons *****
     usb_connected = ui_state.usb_connected
@@ -269,13 +296,16 @@ class MiciHomeLayout(Widget):
     self._mic_icon.set_visible(ui_state.recording_audio)
     self._body_icon.set_visible(bool(ui_state.is_body))
 
-    footer_rect = rl.Rectangle(self.rect.x + HOME_PADDING, self.rect.y + self.rect.height - 48, self.rect.width - HOME_PADDING, 48)
+    footer_rect = rl.Rectangle(x, self.rect.y + self.rect.height - 56, self.rect.width - HOME_PADDING, 48)
     self._status_bar_layout.render(footer_rect)
 
     # TODO: add alignment to hboxlayout and add to there
-    self._alerts_pill.set_position(self.rect.x + self.rect.width - self._alerts_pill.rect.width - HOME_PADDING,
-                                   self.rect.y + self.rect.height - self._alerts_pill.rect.height)
+    menu_x = self.rect.x + self.rect.width - MENU_BUTTON_WIDTH - MENU_BUTTON_MARGIN
+    self._alerts_pill.set_position(menu_x - self._alerts_pill.rect.width - MENU_BUTTON_MARGIN,
+                                   self.rect.y + self.rect.height - self._alerts_pill.rect.height - 6)
     self._alerts_pill.render()
+
+    self._menu_button.render(rl.Rectangle(menu_x, self.rect.y + 20, MENU_BUTTON_WIDTH, self.rect.height - 40))
 
     # status icons fade in one after another, alerts pill last
     if self._wake_start is not None:

@@ -17,6 +17,7 @@ from openpilot.system.ui.widgets.label import UnifiedLabel
 AlertStatus = log.SelfdriveState.AlertStatus
 
 ALERT_MARGIN = 20
+ALERT_MARGIN_TOP = 6  # clear of the status border
 ALERT_TITLE_LETTER_SPACING = -0.02
 ALERT_TITLE_MIN_FONT = 64
 
@@ -52,6 +53,11 @@ class AlertLayout(NamedTuple):
   icon: IconLayout | None
 
 
+def _sentence_case(text: str) -> str:
+  text = text.lower()
+  return text if text.startswith('openpilot') else text[:1].upper() + text[1:]
+
+
 class AlertRenderer(Widget):
   def __init__(self, alert_source: Callable[[], Alert | None] | None = None):
     super().__init__()
@@ -63,6 +69,7 @@ class AlertRenderer(Widget):
                                            letter_spacing=0.025)
 
     self._prev_alert: Alert | None = None
+    self._left_inset = 0.0
     self._text_gen_time = 0
     self._alert_text2_gen = ''
 
@@ -89,6 +96,13 @@ class AlertRenderer(Widget):
     self._txt_turn_signal_right = gui_app.texture('icons_mici/onroad/turn_signal_left.png', 104, 96, flip_x=True)
     self._txt_blind_spot_left = gui_app.texture('icons_mici/onroad/blind_spot_left.png', 134, 150)
     self._txt_blind_spot_right = gui_app.texture('icons_mici/onroad/blind_spot_left.png', 134, 150, flip_x=True)
+
+  def set_left_inset(self, left_inset: float):
+    """Room to leave for icons at the left edge. The background still covers it."""
+    self._left_inset = left_inset
+
+  def _content_area(self) -> rl.Rectangle:
+    return rl.Rectangle(self._rect.x + self._left_inset, self._rect.y, self._rect.width - self._left_inset, self._rect.height)
 
   def will_render(self) -> tuple[Alert | None, bool]:
     alert = self._alert_source()
@@ -138,19 +152,20 @@ class AlertRenderer(Widget):
 
     self._last_icon_side = icon_side
 
+    area = self._content_area()
     # create text rect based on icon presence
-    text_x = self._rect.x + ALERT_MARGIN
-    text_width = self._rect.width - 2 * ALERT_MARGIN
+    text_x = area.x + ALERT_MARGIN
+    text_width = area.width - 2 * ALERT_MARGIN
     if icon_side == 'left':
-      text_x = self._rect.x + self._txt_turn_signal_right.width
-      text_width = self._rect.width - ALERT_MARGIN - self._txt_turn_signal_right.width
+      text_x = area.x + self._txt_turn_signal_right.width
+      text_width = area.width - ALERT_MARGIN - self._txt_turn_signal_right.width
     elif icon_side == 'right':
-      text_x = self._rect.x + ALERT_MARGIN
-      text_width = self._rect.width - ALERT_MARGIN - self._txt_turn_signal_right.width
+      text_x = area.x + ALERT_MARGIN
+      text_width = area.width - ALERT_MARGIN - self._txt_turn_signal_right.width
 
     text_rect = rl.Rectangle(
       text_x,
-      self._alert_y_filter.x,
+      self._alert_y_filter.x + ALERT_MARGIN_TOP,
       text_width,
       self._rect.height,
     )
@@ -192,10 +207,11 @@ class AlertRenderer(Widget):
     else:
       self._turn_signal_alpha_filter.update(255 * 0.2)
 
+    area = self._content_area()
     if alert_layout.icon.side == 'left':
-      pos_x = int(self._rect.x + alert_layout.icon.margin_x)
+      pos_x = int(area.x + alert_layout.icon.margin_x)
     else:
-      pos_x = int(self._rect.x + self._rect.width - alert_layout.icon.margin_x - alert_layout.icon.texture.width)
+      pos_x = int(area.x + area.width - alert_layout.icon.margin_x - alert_layout.icon.texture.width)
 
     if alert_layout.icon.texture not in (self._txt_turn_signal_left, self._txt_turn_signal_right):
       icon_alpha = 255
@@ -238,7 +254,7 @@ class AlertRenderer(Widget):
     icon_side = alert_layout.icon.side if alert_layout.icon is not None else None
 
     # TODO: hack
-    alert_text1 = alert.text1.lower().replace('calibrating: ', 'calibrating:\n')
+    alert_text1 = _sentence_case(alert.text1).replace('Calibrating: ', 'Calibrating:\n')
     # TODO: there should be a common way to determine font size based on text length to maximize rect
     if len(alert_text1) <= 12:
       font_size = 92 - 10
@@ -250,7 +266,7 @@ class AlertRenderer(Widget):
     if icon_side is not None:
       font_size -= 10
 
-    # keep one-line titles on one line next to the confidence ball
+    # keep one-line titles on one line next to the icons
     if '\n' not in alert_text1 and ' ' in alert_text1:
       font = gui_app.font(FontWeight.DISPLAY)
       while font_size > ALERT_TITLE_MIN_FONT and \
@@ -272,7 +288,7 @@ class AlertRenderer(Widget):
     self._alert_text1_label.set_alignment(TextAlignment.LEFT if icon_side != 'left' else TextAlignment.RIGHT)
     self._alert_text1_label.render(text_rect1)
 
-    alert_text2 = alert.text2.lower()
+    alert_text2 = _sentence_case(alert.text2)
 
     # randomize chars and length for testing
     if DEBUG:

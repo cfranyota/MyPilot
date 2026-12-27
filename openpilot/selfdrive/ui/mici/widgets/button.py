@@ -8,6 +8,7 @@ from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets.scroller import DO_ZOOM
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
 from openpilot.common.filter_simple import BounceFilter
+from openpilot.selfdrive.ui.mici.theme import draw_card, draw_dots, draw_switch, theme, with_alpha
 
 if TYPE_CHECKING:
   from openpilot.common.params import Params
@@ -21,6 +22,17 @@ COMPLICATION_SIZE    = 36
 LABEL_COLOR          = rl.Color(255, 255, 255, int(255 * 0.9))
 COMPLICATION_GREY    = rl.Color(0xAA, 0xAA, 0xAA, 255)
 PRESSED_SCALE = 1.15 if DO_ZOOM else 1.07
+
+# inside a settings list, see BigButton.set_row
+ROW_WIDTH = 414
+ROW_HEIGHT = 96
+ROW_PADDING = 20
+ROW_TRAILING_GAP = 14
+ROW_ICON_SIZE = 44
+ROW_ACTION_SIZE = 60
+CARD_INSET = 6
+DISABLED_ALPHA = 0.45
+ACTION_RED = rl.Color(255, 105, 115, 255)
 
 
 class ScrollState(Enum):
@@ -99,7 +111,12 @@ class BigCircleButton(BaseButton):
     scale = self._scale_filter.update(PRESSED_SCALE if self.is_pressed else 1.0)
     btn_x = self._rect.x + (self._rect.width * (1 - scale)) / 2
     btn_y = self._rect.y + (self._rect.height * (1 - scale)) / 2
-    rl.draw_texture_ex(txt_bg, rl.Vector2(btn_x, btn_y), 0, scale, rl.WHITE)
+    if self._red:
+      rl.draw_texture_ex(txt_bg, rl.Vector2(btn_x, btn_y), 0, scale, rl.WHITE)
+    else:
+      center = rl.Vector2(self._rect.x + self._rect.width / 2, self._rect.y + self._rect.height / 2)
+      color = theme().card_pressed if self.is_pressed and self.enabled else with_alpha(theme().card, 1.0 if self.enabled else DISABLED_ALPHA)
+      rl.draw_circle_v(center, (self._rect.width / 2 - CARD_INSET) * scale, color)
 
     self._draw_content(btn_y)
 
@@ -112,10 +129,6 @@ class BigCircleToggle(BigCircleButton):
 
     # State
     self._checked = False
-
-    # Icons
-    self._txt_toggle_enabled = gui_app.texture("icons_mici/buttons/toggle_dot_enabled.png", 66, 66)
-    self._txt_toggle_disabled = gui_app.texture("icons_mici/buttons/toggle_dot_disabled.png", 66, 66)
 
   def set_checked(self, checked: bool):
     self._checked = checked
@@ -131,14 +144,17 @@ class BigCircleToggle(BigCircleButton):
     super()._draw_content(btn_y)
 
     # draw status icon
-    rl.draw_texture_ex(self._txt_toggle_enabled if self._checked else self._txt_toggle_disabled,
-                       rl.Vector2(self._rect.x + (self._rect.width - self._txt_toggle_enabled.width) / 2, btn_y + 5),
-                       0, 1.0, rl.WHITE)
+    draw_switch(self._rect.x + (self._rect.width - 48) / 2, btn_y + 20, 48, 30, self._checked, 1.0 if self.enabled else DISABLED_ALPHA)
 
 
 class BigButton(BaseButton):
   LABEL_HORIZONTAL_PADDING = 40
   LABEL_VERTICAL_PADDING = 23  # visually matches 30 in figma
+  ROW_MIN_HEIGHT = ROW_HEIGHT
+  ROW_VERTICAL_PADDING = 12
+  THEMED = True  # draws a card in the theme's color instead of a background image
+
+  _row = False
 
   """A lightweight stand-in for the Qt BigButton, drawn & updated each frame."""
 
@@ -198,7 +214,79 @@ class BigButton(BaseButton):
     else:
       return 42
 
+  def set_row(self):
+    """Switch to the short, wide layout used inside a settings list"""
+    self._row = True
+    self._rect.width = ROW_WIDTH
+    self._label.set_font_size(30)
+    self._label.set_font_weight(FontWeight.SEMI_BOLD)
+    self._label.set_line_height(1.0)
+    self._label.set_alignment_vertical(TextAlignmentVertical.TOP)
+    self._sub_label.set_font_size(28)
+    self._sub_label.set_font_weight(FontWeight.MEDIUM)
+    self._sub_label.set_alignment_vertical(TextAlignmentVertical.TOP)
+    self._layout_row()
+
+  def _row_alpha(self) -> float:
+    return 1.0 if self.enabled else DISABLED_ALPHA
+
+  def _row_trailing_width(self) -> int:
+    if self._txt_icon:
+      return ROW_ICON_SIZE
+    return 14 if self._click_callback else 0
+
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    if self._txt_icon:
+      icon = self._txt_icon
+      scale = min(ROW_ICON_SIZE / max(icon.width, icon.height), 1.0)
+      rotation = (rl.get_time() - self._rotate_icon_t) * 180 if self._rotate_icon_t is not None else 0
+      width, height = icon.width * scale, icon.height * scale
+      rl.draw_texture_pro(icon, rl.Rectangle(0, 0, icon.width, icon.height), rl.Rectangle(x + ROW_ICON_SIZE / 2, center_y, width, height),
+                          rl.Vector2(width / 2, height / 2), rotation, rl.Color(255, 255, 255, int(255 * 0.9 * alpha)))
+    elif self._click_callback:
+      color = with_alpha(theme().sub, alpha)
+      for y in (center_y - 11, center_y + 11):
+        rl.draw_line_ex(rl.Vector2(x + 12, center_y), rl.Vector2(x + 2, y), 4, color)
+
+  def _layout_row(self) -> tuple[float, float, float]:
+    trailing = self._row_trailing_width()
+    text_width = ROW_WIDTH - ROW_PADDING * 2 - (trailing + ROW_TRAILING_GAP if trailing else 0)
+    label_h = self._label.get_content_height(text_width) if self.text else 0
+    value_h = self._sub_label.get_content_height(text_width) if self.value.strip() else 0
+    self._rect.height = max(self.ROW_MIN_HEIGHT, label_h + value_h + self.ROW_VERTICAL_PADDING * 2)
+    return text_width, label_h, value_h
+
+  def _draw_row_background(self, alpha: float):
+    t = theme()
+    color = t.card_pressed if self.is_pressed or self._grow_animation_until is not None else t.card
+    # the background is black, so this is the same as drawing with alpha
+    color = rl.Color(round(color.r * alpha), round(color.g * alpha), round(color.b * alpha), 255)
+    self._label.set_fade_color(color)
+    draw_card(self._rect, color, 24)
+
+  def _render_row(self):
+    text_width, label_h, value_h = self._layout_row()
+    alpha = self._row_alpha()
+    self._draw_row_background(alpha)
+
+    x = self._rect.x + ROW_PADDING
+    y = self._rect.y + (self._rect.height - label_h - value_h) / 2
+    # labels skip lines that don't fit exactly, so leave some room
+    if label_h:
+      self._label.set_color(with_alpha(LABEL_COLOR, alpha))
+      self._label.render(rl.Rectangle(x, y, text_width, label_h + 2))
+    if value_h:
+      self._sub_label.set_color(with_alpha(self._row_value_color(), alpha))
+      self._draw_subtitle(rl.Rectangle(x, y + label_h, text_width, value_h + 2))
+    self._draw_row_trailing(self._rect.x + self._rect.width - ROW_PADDING - self._row_trailing_width(),
+                            self._rect.y + self._rect.height / 2, alpha)
+
+  def _row_value_color(self) -> rl.Color:
+    return theme().sub
+
   def _update_label_layout(self):
+    if self._row:
+      return
     self._label.set_font_size(self._get_label_font_size())
     if self.value:
       self._label.set_alignment_vertical(TextAlignmentVertical.TOP)
@@ -274,7 +362,14 @@ class BigButton(BaseButton):
   def _render(self, _):
     txt_bg, btn_x, btn_y, scale = self._handle_background()
 
-    if self._scroll:
+    if self._row:
+      self._render_row()
+    elif self.THEMED and not self._scroll:
+      color = theme().card_pressed if self.is_pressed and self.enabled else with_alpha(theme().card, 1.0 if self.enabled else DISABLED_ALPHA)
+      inset = CARD_INSET * scale
+      draw_card(rl.Rectangle(btn_x + inset, btn_y + inset, self._rect.width * scale - 2 * inset, self._rect.height * scale - 2 * inset), color, 36)
+      self._draw_content(btn_y)
+    elif self._scroll:
       # draw black background since images are transparent
       scaled_rect = rl.Rectangle(btn_x, btn_y, self._rect.width * scale, self._rect.height * scale)
       rl.draw_rectangle_rounded(scaled_rect, 0.4, 7, rl.Color(0, 0, 0, int(255 * 0.5)))
@@ -286,6 +381,49 @@ class BigButton(BaseButton):
       self._draw_content(btn_y)
 
 
+class TextRow(BigButton):
+  """Plain text between the rows of a settings list"""
+  ROW_MIN_HEIGHT = 0
+  ROW_VERTICAL_PADDING = 6
+
+  def __init__(self, title: str, text: str = ""):
+    super().__init__(title, text)
+    self.set_touch_valid_callback(lambda: False)
+
+  def _draw_row_background(self, alpha: float):
+    pass
+
+  def _row_value_color(self) -> rl.Color:
+    return LABEL_COLOR
+
+
+class RowAction(Widget):
+  """Round button at the end of a row, for a second thing to do with it"""
+  def __init__(self, on_click: Callable[[], None], icon: Union[rl.Texture, None] = None, text: str = "", red: bool = False):
+    super().__init__()
+    self.set_click_callback(on_click)
+    self._icon = icon
+    self._red = red
+    self._label = UnifiedLabel(text, 26, FontWeight.SEMI_BOLD, LABEL_COLOR, alignment=TextAlignment.CENTER,
+                               alignment_vertical=TextAlignmentVertical.MIDDLE, wrap_text=False)
+    # the touch area is taller than the circle
+    self.set_rect(rl.Rectangle(0, 0, ROW_ACTION_SIZE + 4, ROW_HEIGHT - 8))
+
+  def render_at(self, x: float, center_y: float):
+    self.render(rl.Rectangle(x, center_y - self._rect.height / 2, self._rect.width, self._rect.height))
+
+  def _render(self, rect: rl.Rectangle):
+    alpha = 1.0 if self.enabled else DISABLED_ALPHA
+    color = with_alpha(ACTION_RED if self._red else LABEL_COLOR, alpha)
+    center = rl.Vector2(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    rl.draw_circle_v(center, ROW_ACTION_SIZE / 2, with_alpha(theme().sub, (0.45 if self.is_pressed else 0.2) * alpha))
+    if self._icon is not None:
+      rl.draw_texture_ex(self._icon, rl.Vector2(center.x - self._icon.width / 2, center.y - self._icon.height / 2), 0.0, 1.0, color)
+    else:
+      self._label.set_color(color)
+      self._label.render(rect)
+
+
 class BigToggle(BigButton):
   def __init__(self, text: str, value: str = "", initial_state: bool = False, toggle_callback: Callable | None = None,
                *, description: str = "",
@@ -293,11 +431,6 @@ class BigToggle(BigButton):
     super().__init__(text, value, None, description=description, description_icon=description_icon)
     self._checked = initial_state
     self._toggle_callback = toggle_callback
-
-  def _load_images(self):
-    super()._load_images()
-    self._txt_enabled_toggle = gui_app.texture("icons_mici/buttons/toggle_pill_enabled.png", 84, 66)
-    self._txt_disabled_toggle = gui_app.texture("icons_mici/buttons/toggle_pill_disabled.png", 84, 66)
 
   def set_checked(self, checked: bool):
     self._checked = checked
@@ -308,19 +441,16 @@ class BigToggle(BigButton):
     if self._toggle_callback:
       self._toggle_callback(self._checked)
 
-  def _draw_pill(self, x: float, y: float, checked: bool):
-    # draw toggle icon top right
-    if checked:
-      rl.draw_texture_ex(self._txt_enabled_toggle, rl.Vector2(x, y), 0, 1.0, rl.WHITE)
-    else:
-      rl.draw_texture_ex(self._txt_disabled_toggle, rl.Vector2(x, y), 0, 1.0, rl.WHITE)
+  def _row_trailing_width(self) -> int:
+    return 76
+
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    draw_switch(x, center_y - 23, 76, 46, self._checked, alpha)
 
   def _draw_content(self, btn_y: float):
     super()._draw_content(btn_y)
-
-    x = self._rect.x + self._rect.width - self._txt_enabled_toggle.width
-    y = btn_y
-    self._draw_pill(x, y, self._checked)
+    # top right
+    draw_switch(self._rect.x + self._rect.width - 30 - 64, btn_y + 24, 64, 38, self._checked, 1.0 if self.enabled else DISABLED_ALPHA)
 
 
 class BigMultiToggle(BigToggle):
@@ -341,18 +471,20 @@ class BigMultiToggle(BigToggle):
     if self._select_callback:
       self._select_callback(self.value)
 
+  def _row_trailing_width(self) -> int:
+    return 14
+
+  def _row_value_color(self) -> rl.Color:
+    return theme().accent
+
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    draw_dots(x, center_y, len(self._options), self._options.index(self.value), alpha)
+
   def _draw_content(self, btn_y: float):
-    # don't draw pill from BigToggle
+    # don't draw the switch from BigToggle
     BigButton._draw_content(self, btn_y)
-
-    checked_idx = self._options.index(self.value)
-
-    x = self._rect.x + self._rect.width - self._txt_enabled_toggle.width
-    y = btn_y
-
-    for i in range(len(self._options)):
-      self._draw_pill(x, y, checked_idx == i)
-      y += 35
+    draw_dots(self._rect.x + self._rect.width - 36, btn_y + self._rect.height / 2, len(self._options), self._options.index(self.value),
+              1.0 if self.enabled else DISABLED_ALPHA)
 
 
 class GreyBigButton(BigButton):
@@ -392,11 +524,13 @@ class GreyBigButton(BigButton):
     return super()._subtitle_width_hint()
 
   def _render(self, _):
-    rl.draw_rectangle_rounded(self._rect, 0.4, 10, rl.Color(255, 255, 255, int(255 * 0.15)))
+    draw_card(self._rect, theme().card, 36)
     self._draw_content(self._rect.y)
 
 
 class BigPillButton(BigButton):
+  THEMED = False
+
   def __init__(self, *args, green: bool = False, disabled_background: bool = False, **kwargs):
     self._green = green
     self._disabled_background = disabled_background

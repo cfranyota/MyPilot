@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import functools
 import math
-import numpy as np
 import raylib_nb as rl
 import re
 import threading
@@ -14,8 +12,10 @@ from openpilot.common.realtime import drop_realtime
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.selfdrive.ui.mici.widgets.button import GreyBigButton, BigPillButton
+from openpilot.selfdrive.ui.mici.theme import draw_card, theme
+from openpilot.selfdrive.ui.mici.widgets.button import GreyBigButton, BigPillButton, ROW_WIDTH
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog
+from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
 from openpilot.selfdrive.ui.mici.widgets.qr import QR
 from openpilot.common.hardware import HARDWARE
 from openpilot.system.ui.widgets import Widget
@@ -25,79 +25,6 @@ from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignme
 from openpilot.system.ui.lib.multilang import tr
 
 REFRESH_INTERVAL = 5.0  # seconds
-
-
-# Card background: translucent black squircle with inner shadows, like the Figma design
-# superellipse corners (2 would be circular), fit to the edges of the old card images within 0.5 px
-CARD_RADIUS = 44.2
-CARD_CORNER_EXPONENT = 2.58
-CARD_FILL_ALPHA = 0.8
-# inner shadows drawn in order over the fill: (gray, opacity, spread, blur sigma)
-CARD_SHADOWS = [(1.0, 0.36, 3.9, 7.9)]
-CARD_SHADOWS_PRESSED = [(1.0, 0.75, 7.1, 16.8), (0.0, 0.77, 1.4, 4.3)]
-CARD_SLICE = 60  # corners and edges are drawn from this much of a nine-slice texture, the center is stretched
-
-
-def _squircle(size: int, inset: float, px: float) -> np.ndarray:
-  """Coverage of a size x size card shape inset by `inset`, rendered at px pixels per point with 4x4 supersampling"""
-  ss, n = 4, round(size * px)
-  c = (np.arange(n * ss) + 0.5) / (ss * px)
-  r = CARD_RADIUS - inset
-  corner = np.clip(np.maximum(CARD_RADIUS - c, c - (size - CARD_RADIUS)) / r, 0, None) ** CARD_CORNER_EXPONENT
-  inside = (c >= inset) & (c <= size - inset)
-  mask = (corner[None, :] + corner[:, None] <= 1) & inside[None, :] & inside[:, None]
-  return mask.reshape(n, ss, n, ss).mean(axis=(1, 3))
-
-
-def _blur(img: np.ndarray, sigma: float) -> np.ndarray:
-  """Gaussian blur, with everything beyond the edges taken as 1"""
-  k = math.ceil(3 * sigma)
-  x = np.arange(-k, k + 1)
-  kernel = np.exp(-x ** 2 / (2 * sigma ** 2))
-  kernel /= kernel.sum()
-  img = np.pad(img, k, constant_values=1.0)
-  for axis in (0, 1):
-    img = np.apply_along_axis(np.convolve, axis, img, kernel, mode='same')
-  return img[k:-k, k:-k]
-
-
-@functools.cache
-def _card_texture(pressed: bool) -> rl.Texture:
-  """Nine-slice texture of the card background, see draw_card"""
-  size = 2 * CARD_SLICE + 1
-  px = gui_app._scale
-  shape = _squircle(size, 0, px)
-  color, alpha = np.zeros_like(shape), np.full_like(shape, CARD_FILL_ALPHA)  # premultiplied gray, alpha
-  for gray, opacity, spread, sigma in (CARD_SHADOWS_PRESSED if pressed else CARD_SHADOWS):
-    shadow = opacity * _blur(1 - _squircle(size, spread, px), sigma * px)
-    color = gray * shadow + color * (1 - shadow)
-    alpha = shadow + alpha * (1 - shadow)
-  alpha *= shape
-
-  rgba = np.empty((*shape.shape, 4), dtype=np.uint8)
-  rgba[..., :3] = np.clip(np.rint(255 * color / np.maximum(alpha, 1e-6)), 0, 255)[..., None]
-  rgba[..., 3] = np.clip(np.rint(255 * alpha), 0, 255)
-  texture = rl.load_texture_from_image(rl.Image(None, rgba.shape[1], rgba.shape[0], 1, rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8))
-  rl.update_texture(texture, rgba)
-  rl.set_texture_filter(texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
-  rl.set_texture_wrap(texture, rl.TextureWrap.TEXTURE_WRAP_CLAMP)
-  texture.width = texture.height = size
-  return texture
-
-
-def _slices(start: float, length: float) -> list[tuple[float, float, float, float]]:
-  """(texture start, texture length, start, length) of the near edge, stretched middle, and far edge along one axis"""
-  s = min(CARD_SLICE, length / 2)
-  return [(0, s, start, s), (CARD_SLICE, 1, start + s, length - 2 * s), (2 * CARD_SLICE + 1 - s, s, start + length - s, s)]
-
-
-def draw_card(rect: rl.Rectangle, pressed: bool = False):
-  """Draw an alert card background, sized to rect"""
-  texture = _card_texture(pressed)
-  for sy, sh, dy, dh in _slices(rect.y, rect.height):
-    for sx, sw, dx, dw in _slices(rect.x, rect.width):
-      if dw > 0 and dh > 0:
-        rl.draw_texture_pro(texture, rl.Rectangle(sx, sy, sw, sh), rl.Rectangle(dx, dy, dw, dh), rl.Vector2(0, 0), 0.0, rl.WHITE)
 
 
 @dataclass
@@ -112,13 +39,12 @@ class AlertData:
 class AlertItem(Widget):
   # TODO: click should always go somewhere: home or specific settings pane
   """Individual alert item widget, a card sized to fit its text."""
-  ALERT_WIDTH = 520
-  NOTIFICATION_HEIGHT = 240
-  ALERT_PADDING = 28
-  ICON_SIZE = 64
-  ICON_MARGIN = 12
+  ALERT_WIDTH = ROW_WIDTH
+  ALERT_PADDING = 22
+  ICON_SIZE = 48
+  ICON_MARGIN = 14
   TEXT_COLOR = rl.Color(255, 255, 255, int(255 * 0.9))
-  TITLE_BODY_SPACING = 24
+  TITLE_BODY_SPACING = 12
 
   def __init__(self, alert_data: AlertData):
     super().__init__()
@@ -139,11 +65,11 @@ class AlertItem(Widget):
     else:
       self._icon = self._icon_orange
 
-    self._title_label = UnifiedLabel(text="", font_size=32, font_weight=FontWeight.SEMI_BOLD, text_color=self.TEXT_COLOR,
+    self._title_label = UnifiedLabel(text="", font_size=30, font_weight=FontWeight.SEMI_BOLD, text_color=self.TEXT_COLOR,
                                      alignment=TextAlignment.LEFT,
                                      alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
 
-    self._body_label = UnifiedLabel(text="", font_size=28, font_weight=FontWeight.ROMAN, text_color=self.TEXT_COLOR,
+    self._body_label = UnifiedLabel(text="", font_size=28, font_weight=FontWeight.MEDIUM, text_color=theme().sub,
                                     alignment=TextAlignment.LEFT,
                                     alignment_vertical=TextAlignmentVertical.BOTTOM, line_height=0.95)
 
@@ -214,7 +140,7 @@ class AlertItem(Widget):
     if not self.alert_data.visible or not self.alert_data.text:
       return
 
-    draw_card(self._rect, self.is_pressed)
+    draw_card(self._rect, theme().card_pressed if self.is_pressed else theme().card, 24)
 
     # Calculate text area (left side, avoiding icon on right)
     title_width = self.ALERT_WIDTH - (self.ALERT_PADDING * 2) - self.ICON_SIZE - self.ICON_MARGIN
@@ -235,6 +161,7 @@ class AlertItem(Widget):
 
     # Draw body label
     if self._body_text:
+      self._body_label.set_text_color(theme().sub)
       body_rect = rl.Rectangle(
         text_x,
         text_y,
@@ -259,7 +186,10 @@ class NotificationItem(Widget):
     self._menu = notification["menu"]
     if self._menu:
       self.set_click_callback(self._show_menu)
-    self.set_rect(rl.Rectangle(0, 0, AlertItem.ALERT_WIDTH, AlertItem.NOTIFICATION_HEIGHT))
+    # images are drawn for the full screen, shrink them to fit
+    self._image_scale = min(AlertItem.ALERT_WIDTH / self._image.width, 1.0)
+    height = max(self._image.height * self._image_scale, AlertItem.ICON_SIZE + AlertItem.ALERT_PADDING * 2)
+    self.set_rect(rl.Rectangle(0, 0, AlertItem.ALERT_WIDTH, height))
 
   def _show_menu(self):
     scroller = NavScroller()
@@ -275,7 +205,7 @@ class NotificationItem(Widget):
         icon = gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56, flip_x=True) if card.get("icon") == "arrow" else None
         scroller._scroller.add_widget(GreyBigButton(card["title"], card["text"], icon))
       elif card["button"] == "dismiss":
-        button = BigPillButton("dismiss")
+        button = BigPillButton("Dismiss")
         button.set_click_callback(dismiss)
         scroller._scroller.add_widget(button)
       else:
@@ -283,16 +213,17 @@ class NotificationItem(Widget):
     gui_app.push_widget(scroller)
 
   def _render(self, _):
-    draw_card(self._rect, self.is_pressed)
-    image_pos = rl.Vector2(self._rect.x + (self._rect.width - self._image.width) / 2, self._rect.y + (self._rect.height - self._image.height) / 2)
-    rl.draw_texture_ex(self._image, image_pos, 0.0, 1.0, rl.WHITE)
+    draw_card(self._rect, theme().card_pressed if self.is_pressed else theme().card, 24)
+    width, height = self._image.width * self._image_scale, self._image.height * self._image_scale
+    image_pos = rl.Vector2(self._rect.x + (self._rect.width - width) / 2, self._rect.y + (self._rect.height - height) / 2)
+    rl.draw_texture_ex(self._image, image_pos, 0.0, self._image_scale, rl.WHITE)
     icon_pos = rl.Vector2(self._rect.x + self._rect.width - AlertItem.ALERT_PADDING - self.icon.width, self._rect.y + AlertItem.ALERT_PADDING)
     rl.draw_texture_ex(self.icon, icon_pos, 0.0, 1.0, rl.WHITE)
 
 
-class MiciOffroadAlerts(NavScroller):
+class MiciOffroadAlerts(ListPanel):
   def __init__(self):
-    super().__init__(horizontal=False, spacing=12, pad=30)
+    super().__init__("Alerts")
     self.params = Params()
     self.sorted_alerts: list[AlertData] = []
     self.alert_items: list[AlertItem] = []
@@ -300,7 +231,7 @@ class MiciOffroadAlerts(NavScroller):
     self._notification_items: list[NotificationItem] = []
 
     # Create empty state label
-    self._empty_label = UnifiedLabel(tr("no alerts"), 65, FontWeight.DISPLAY, rl.WHITE,
+    self._empty_label = UnifiedLabel(tr("No alerts"), 40, FontWeight.SEMI_BOLD, theme().sub,
                                      alignment=TextAlignment.CENTER,
                                      alignment_vertical=TextAlignmentVertical.MIDDLE)
 
@@ -355,7 +286,7 @@ class MiciOffroadAlerts(NavScroller):
 
   def _confirm_uninstall(self):
     icon = gui_app.texture("icons_mici/settings/device/uninstall.png", 64, 64)
-    gui_app.push_widget(BigConfirmationDialog("slide to\nuninstall", icon, lambda: self.params.put_bool("DoUninstall", True, block=True),
+    gui_app.push_widget(BigConfirmationDialog("Slide to\nuninstall", icon, lambda: self.params.put_bool("DoUninstall", True, block=True),
                                               exit_on_confirm=False))
 
   def _params_worker(self):
@@ -443,6 +374,7 @@ class MiciOffroadAlerts(NavScroller):
     """Render the alerts scroller or empty state."""
     if self.active_alerts() == 0:
       self._scroller.scroll_panel.set_offset(0.0)
-      self._empty_label.render(rect)
+      self._empty_label.set_text_color(theme().sub)
+      self._empty_label.render(self._render_column(rect))
     else:
-      self._scroller.render(rect)
+      super()._render(rect)

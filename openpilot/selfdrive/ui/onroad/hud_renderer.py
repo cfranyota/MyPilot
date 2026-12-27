@@ -118,9 +118,9 @@ class HudRenderer(Widget):
     set_speed_color = COLORS.DARK_GREY
     if self.is_cruise_set:
       set_speed_color = COLORS.WHITE
-      if ui_state.status == UIStatus.ENGAGED:
+      if ui_state.status in (UIStatus.ENGAGED, UIStatus.LONG_ONLY):
         max_color = COLORS.ENGAGED
-      elif ui_state.status == UIStatus.DISENGAGED:
+      elif ui_state.status in (UIStatus.DISENGAGED, UIStatus.LAT_ONLY):
         max_color = COLORS.DISENGAGED
       elif ui_state.status == UIStatus.OVERRIDE:
         max_color = COLORS.OVERRIDE

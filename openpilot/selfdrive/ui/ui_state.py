@@ -3,7 +3,7 @@ import time
 import threading
 from collections.abc import Callable
 from enum import Enum
-from openpilot.cereal import messaging, log
+from openpilot.cereal import messaging, log, custom
 from opendbc.car.structs import car
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
@@ -16,6 +16,8 @@ from openpilot.common.hardware import HARDWARE, PC
 from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id, usb_host_connected
 from openpilot.selfdrive.modeld.helpers import chestnut_compiled
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
+from openpilot.sunnypilot.mads.helpers import get_mads_limited_brands
+from openpilot.sunnypilot.selfdrive.ui.engagement import engagement_status
 
 BACKLIGHT_OFFROAD = 65 if HARDWARE.get_device_type() == "mici" else 50
 BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
@@ -28,6 +30,8 @@ class UIStatus(Enum):
   DISENGAGED = "disengaged"
   ENGAGED = "engaged"
   OVERRIDE = "override"
+  LAT_ONLY = "lat_only"  # MADS: steering only
+  LONG_ONLY = "long_only"  # MADS: gas and brake only
 
 
 class ChestnutState(Enum):
@@ -67,6 +71,7 @@ class UIState:
         "wideRoadCameraState",
         "managerState",
         "selfdriveState",
+        "selfdriveStateSP",
         "longitudinalPlan",
         "gpsLocationExternal",
         "gpsLocation",
@@ -94,6 +99,9 @@ class UIState:
     self.initial_cruise_speed: int = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.is_release = self.params.get_bool("IsReleaseBranch")
     self.always_on_dm: bool = self.params.get_bool("AlwaysOnDM")
+    self.mads_limited: bool = False  # only turns off with the brake, see get_mads_limited_brands
+    self.blind_spot_display: bool = self.params.get_bool("BlindSpot")
+    self.always_offroad: bool = self.params.get_bool("OffroadMode")
     self.navigation_enabled: bool = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set: bool = self.params.get("NavDestination") is not None
     self.chestnut_present: bool = False
@@ -135,7 +143,7 @@ class UIState:
 
   @property
   def engaged(self) -> bool:
-    return self.started and self.sm["selfdriveState"].enabled
+    return self.started and (self.sm["selfdriveState"].enabled or self.sm["selfdriveStateSP"].mads.enabled)
 
   def is_onroad(self) -> bool:
     return self.started
@@ -197,13 +205,7 @@ class UIState:
 
   def _update_status(self) -> None:
     if self.started and self.sm.updated["selfdriveState"]:
-      ss = self.sm["selfdriveState"]
-      state = ss.state
-
-      if state in (log.SelfdriveState.OpenpilotState.preEnabled, log.SelfdriveState.OpenpilotState.overriding):
-        self.status = UIStatus.OVERRIDE
-      else:
-        self.status = UIStatus.ENGAGED if ss.enabled else UIStatus.DISENGAGED
+      self.status = UIStatus(engagement_status(self.sm["selfdriveState"], self.sm["selfdriveStateSP"], self.sm["onroadEvents"]))
 
     # Check for engagement state changes
     if self.engaged != self._engaged_prev:
@@ -257,11 +259,16 @@ class UIState:
         self.has_longitudinal_control = self.params.get_bool("AlphaLongitudinalEnabled")
       else:
         self.has_longitudinal_control = self.CP.openpilotLongitudinalControl
+      CP_SP_bytes = self.params.get("CarParamsSPPersistent")
+      if CP_SP_bytes is not None:
+        self.mads_limited = get_mads_limited_brands(self.CP, messaging.log_from_bytes(CP_SP_bytes, custom.CarParamsSP), self.params)
 
     self.recording_audio = self.params.get_bool("RecordAudio") and self.started
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.always_on_dm = self.params.get_bool("AlwaysOnDM")
+    self.blind_spot_display = self.params.get_bool("BlindSpot")
+    self.always_offroad = self.params.get_bool("OffroadMode")
     self.personality_param = self.params.get("LongitudinalPersonality", return_default=True)
     self.navigation_enabled = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set = self.params.get("NavDestination") is not None

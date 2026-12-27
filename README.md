@@ -1,3 +1,7 @@
+> **MyPilot** is a personal fork built on openpilot 1.0, with some features ported from sunnypilot. It is not made or endorsed by comma.ai or sunnypilot.
+>
+> This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use. See [LICENSE.sunnypilot.md](LICENSE.sunnypilot.md).
+
 <div align="center" style="text-align: center;">
 
 <h1>openpilot</h1>

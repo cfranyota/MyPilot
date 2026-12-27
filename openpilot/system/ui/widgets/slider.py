@@ -128,12 +128,21 @@ class SliderBase(Widget, abc.ABC):
       # not activated yet, keep movement 1:1
       self._scroll_x_circle_filter.x = self._scroll_x_circle
 
+  def _arrow_color(self, color: rl.Color) -> rl.Color:
+    return color
+
+  def _draw_background(self, x: float, y: float, color: rl.Color):
+    rl.draw_texture_ex(self._bg_txt, rl.Vector2(x, y), 0.0, 1.0, color)
+
+  def _draw_circle(self, x: float, y: float, scale: float, pressed: bool, color: rl.Color):
+    rl.draw_texture_ex(self._circle_bg_pressed_txt if pressed else self._circle_bg_txt, rl.Vector2(x, y), 0.0, scale, color)
+
   def _render(self, _):
     white = rl.Color(255, 255, 255, int(255 * self._opacity_filter.x))
 
     bg_txt_x = self._rect.x + (self._rect.width - self._bg_txt.width) / 2
     bg_txt_y = self._rect.y + (self._rect.height - self._bg_txt.height) / 2
-    rl.draw_texture_ex(self._bg_txt, rl.Vector2(bg_txt_x, bg_txt_y), 0.0, 1.0, white)
+    self._draw_background(bg_txt_x, bg_txt_y, white)
 
     btn_x = bg_txt_x + self._bg_txt.width - self._circle_bg_txt.width + self._scroll_x_circle_filter.x
     btn_y = self._rect.y + (self._rect.height - self._circle_bg_txt.height) / 2
@@ -151,15 +160,14 @@ class SliderBase(Widget, abc.ABC):
 
     # circle and arrow with grow animation
     circle_pressed = self._is_dragging_circle or self.confirmed or (self._circle_press_time is not None and rl.get_time() - self._circle_press_time < 0.075)
-    circle_bg_txt = self._circle_bg_pressed_txt if circle_pressed else self._circle_bg_txt
     scale = self._circle_scale_filter.update(self.PRESSED_SCALE if circle_pressed else 1.0)
     scaled_btn_x = btn_x + (self._circle_bg_txt.width * (1 - scale)) / 2
     scaled_btn_y = btn_y + (self._circle_bg_txt.height * (1 - scale)) / 2
-    rl.draw_texture_ex(circle_bg_txt, rl.Vector2(scaled_btn_x, scaled_btn_y), 0.0, scale, white)
+    self._draw_circle(scaled_btn_x, scaled_btn_y, scale, circle_pressed, white)
 
     arrow_x = btn_x + (self._circle_bg_txt.width - self._circle_arrow_txt.width) / 2
     arrow_y = scaled_btn_y + (self._circle_bg_txt.height - self._circle_arrow_txt.height) / 2
-    rl.draw_texture_ex(self._circle_arrow_txt, rl.Vector2(arrow_x, arrow_y), 0.0, 1.0, white)
+    rl.draw_texture_ex(self._circle_arrow_txt, rl.Vector2(arrow_x, arrow_y), 0.0, 1.0, self._arrow_color(white))
 
 
 class LargerSlider(SliderBase):
@@ -191,14 +199,4 @@ class BigSlider(SliderBase):
     self._bg_txt = gui_app.texture("icons_mici/buttons/slider_bg.png", 520, 180)
     self._circle_bg_txt = gui_app.texture("icons_mici/buttons/button_circle.png", 180, 180)
     self._circle_bg_pressed_txt = gui_app.texture("icons_mici/buttons/button_circle_pressed.png", 180, 180)
-    self._circle_arrow_txt = self._icon
-
-
-class RedBigSlider(BigSlider):
-  def _load_assets(self):
-    self.set_rect(rl.Rectangle(0, 0, 520 + self.HORIZONTAL_PADDING * 2, 180))
-
-    self._bg_txt = gui_app.texture("icons_mici/buttons/slider_bg.png", 520, 180)
-    self._circle_bg_txt = gui_app.texture("icons_mici/buttons/button_circle_red.png", 180, 180)
-    self._circle_bg_pressed_txt = gui_app.texture("icons_mici/buttons/button_circle_red_pressed.png", 180, 180)
     self._circle_arrow_txt = self._icon

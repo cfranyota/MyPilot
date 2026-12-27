@@ -247,6 +247,7 @@ class UnifiedLabel(Widget):
     # Scroll state
     self._scroll = scroll
     self._needs_scroll = False
+    self._fade_color = rl.BLACK
     self._scroll_offset = 0
     self._scroll_pause_t: float | None = None
     self._scroll_state: ScrollState = ScrollState.STARTING
@@ -297,6 +298,10 @@ class UnifiedLabel(Widget):
   def set_color(self, color: rl.Color):
     """Update the text color (alias for set_text_color)."""
     self.set_text_color(color)
+
+  def set_fade_color(self, color: rl.Color):
+    """Set the background color that scrolling text fades into."""
+    self._fade_color = color
 
   def set_font_size(self, size: int):
     """Update the font size."""
@@ -584,17 +589,19 @@ class UnifiedLabel(Widget):
         current_y += size.y * self._line_height
 
     if self._needs_scroll:
-      # draw black fade on left and right
+      # fade into the background on left and right
       fade_width = 20
+      fade = self._fade_color
+      clear = rl.Color(fade.r, fade.g, fade.b, 0)
       right_x = int(self._rect.x) + int(self._rect.width) - fade_width
-      rl.draw_rectangle_gradient_h(right_x, int(self._rect.y), fade_width, int(self._rect.height), rl.BLANK, rl.BLACK)
+      rl.draw_rectangle_gradient_h(right_x, int(self._rect.y), fade_width, int(self._rect.height), clear, fade)
 
       # stop drawing left fade once text scrolls past
       text_width = visible_sizes[0].x if visible_sizes else 0
       first_copy_in_view = self._scroll_offset + text_width > 0
       draw_left_fade = self._scroll_state != ScrollState.STARTING and first_copy_in_view
       if draw_left_fade:
-        rl.draw_rectangle_gradient_h(int(self._rect.x), int(self._rect.y), fade_width, int(self._rect.height), rl.BLACK, rl.BLANK)
+        rl.draw_rectangle_gradient_h(int(self._rect.x), int(self._rect.y), fade_width, int(self._rect.height), fade, clear)
 
       rl.end_scissor_mode()
 

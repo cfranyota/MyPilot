@@ -199,7 +199,6 @@ class _Scroller(Widget):
     return len(self._move_animations) > 0 or len(self._move_lift) > 0
 
   def move_item(self, from_idx: int, to_idx: int):
-    assert self._horizontal
     if from_idx == to_idx:
       return
 
@@ -213,7 +212,8 @@ class _Scroller(Widget):
     # store original position in content space of all affected widgets to animate from
     for idx in range(min(from_idx, to_idx), max(from_idx, to_idx) + 1):
       affected_item = self._items[idx]
-      self._move_animations[affected_item] = FirstOrderFilter(affected_item.rect.x - self._scroll_offset, SCROLL_RC, 1 / gui_app.target_fps)
+      position = affected_item.rect.x if self._horizontal else affected_item.rect.y
+      self._move_animations[affected_item] = FirstOrderFilter(position - self._scroll_offset, SCROLL_RC, 1 / gui_app.target_fps)
       self._pending_move.add(affected_item)
 
     # lift only src widget to make it more clear which one is moving
@@ -238,25 +238,30 @@ class _Scroller(Widget):
         lift_filter.update(0)
         if abs(lift_filter.x) < 1:
           del self._move_lift[item]
-      target_y -= lift_filter.x
+      # a vertical list is as wide as its items, so there's no room to lift
+      if self._horizontal:
+        target_y -= lift_filter.x
 
     # Animate move
     if item in self._move_animations:
       move_filter = self._move_animations[item]
 
       # compare/update in content space to match filter
-      content_x = target_x - self._scroll_offset
+      content_pos = (target_x if self._horizontal else target_y) - self._scroll_offset
       if can_start_move:
-        move_filter.update(content_x)
+        move_filter.update(content_pos)
 
         # drop when close to target
-        if abs(move_filter.x - content_x) < 10:
+        if abs(move_filter.x - content_pos) < 10:
           self._pending_move.discard(item)
 
         # finished moving
-        if abs(move_filter.x - content_x) < 1:
+        if abs(move_filter.x - content_pos) < 1:
           del self._move_animations[item]
-      target_x = move_filter.x + self._scroll_offset
+      if self._horizontal:
+        target_x = move_filter.x + self._scroll_offset
+      else:
+        target_y = move_filter.x + self._scroll_offset
 
     return target_x, target_y
 

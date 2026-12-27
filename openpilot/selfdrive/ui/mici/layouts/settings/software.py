@@ -6,13 +6,12 @@ from collections.abc import Callable
 
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import EngagedConfirmationButton
-from openpilot.selfdrive.ui.mici.widgets.info import InfoLayoutMici
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog
+from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, MousePos
 from openpilot.system.ui.lib.multilang import tr
-from openpilot.system.ui.widgets.scroller import NavScroller
 
 UPDATER_TIMEOUT = 10.0  # seconds to wait for updater to respond
 
@@ -32,21 +31,19 @@ class UpdaterState(IntEnum):
   UPDATER_RESPONDING = 2
 
 
-class SoftwareInfoLayoutMici(InfoLayoutMici):
-  def __init__(self):
-    super().__init__("version", "", "branch", "")
+class InstalledRow(BigButton):
+  """What's installed now, from one part of the updater's description"""
+  def __init__(self, title: str, format_value: Callable[[str, str, str, str], str], fallback_param: str):
+    super().__init__(title, "N/A")
+    self._format_value = format_value
+    self._fallback_param = fallback_param
 
   def _update_state(self):
     super()._update_state()
-
     desc = _split_description(ui_state.params.get("UpdaterCurrentDescription") or "")
-    if desc is not None:
-      version, branch, commit, date = desc
-      self.subtext1.set_text(f"{version} ({date})")
-      self.subtext2.set_text(f"{branch} ({commit})")
-    else:
-      self.subtext1.set_text(ui_state.params.get("Version") or "N/A")
-      self.subtext2.set_text(ui_state.params.get("GitBranch") or "N/A")
+    value = self._format_value(*desc) if desc is not None else ui_state.params.get(self._fallback_param) or "N/A"
+    if self.get_value() != value:
+      self.set_value(value)
 
 
 class CheckUpdateButton(BigButton):
@@ -57,7 +54,7 @@ class CheckUpdateButton(BigButton):
   def __init__(self):
     self._txt_update_icon = gui_app.texture("icons_mici/settings/device/update.png", 64, 75)
     self._txt_up_to_date_icon = gui_app.texture("icons_mici/settings/device/up_to_date.png", 64, 64)
-    super().__init__("check for update", "", self._txt_update_icon)
+    super().__init__("Check for update", "", self._txt_update_icon)
 
     self._waiting_for_updater_t: float | None = None
     self._hide_value_t: float | None = None
@@ -77,7 +74,7 @@ class CheckUpdateButton(BigButton):
       gui_app.push_widget(dlg)
       return
 
-    self._signal_updater(self.DOWNLOAD_UPDATE if self.get_value() == "download update" else self.CHECK_FOR_UPDATE)
+    self._signal_updater(self.DOWNLOAD_UPDATE if self.get_value() == "Tap to download" else self.CHECK_FOR_UPDATE)
 
   def check_for_update(self):
     self._signal_updater(self.CHECK_FOR_UPDATE)
@@ -97,9 +94,9 @@ class CheckUpdateButton(BigButton):
   def set_value(self, value: str):
     super().set_value(value)
     if value:
-      self.set_text("")
+      self.set_text("Update")
     else:
-      self.set_text("check for update")
+      self.set_text("Check for update")
 
   def _update_state(self):
     super()._update_state()
@@ -123,7 +120,7 @@ class CheckUpdateButton(BigButton):
 
       if self._waiting_for_updater_t is not None and rl.get_time() - self._waiting_for_updater_t > UPDATER_TIMEOUT:
         self.set_rotate_icon(False)
-        self.set_value("updater failed\nto respond")
+        self.set_value("Updater didn't respond")
         self._state = UpdaterState.IDLE
         self._hide_value_t = rl.get_time()
 
@@ -133,25 +130,26 @@ class CheckUpdateButton(BigButton):
         self._state = UpdaterState.IDLE
         self._hide_value_t = rl.get_time()
       else:
-        if self.get_value() != updater_state:
-          self.set_value(updater_state)
+        value = updater_state.capitalize()
+        if self.get_value() != value:
+          self.set_value(value)
 
     elif self._state == UpdaterState.IDLE:
       self.set_rotate_icon(False)
       if failed:
         self.set_enabled(True)  # allow retry when failure came from updater param
-        if self.get_value() != "failed to update":
-          self.set_value("failed to update")
+        if self.get_value() != "Failed to update":
+          self.set_value("Failed to update")
 
       elif ui_state.params.get_bool("UpdaterFetchAvailable"):
         self.set_enabled(True)
-        if self.get_value() != "download update":
-          self.set_value("download update")
+        if self.get_value() != "Tap to download":
+          self.set_value("Tap to download")
 
       elif self._hide_value_t is not None:
         self.set_enabled(True)
-        if self.get_value() == "checking...":
-          self.set_value("up to date")
+        if self.get_value() == "Checking...":
+          self.set_value("Up to date")
           self.set_icon(self._txt_up_to_date_icon)
 
         # Hide previous text after short amount of time (up to date or failed)
@@ -169,7 +167,7 @@ class CheckUpdateButton(BigButton):
 
 class InstallUpdateButton(BigButton):
   def __init__(self):
-    super().__init__("install now", "", gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70))
+    super().__init__("Install now", "", gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70))
     self.set_visible(lambda: ui_state.is_offroad() and ui_state.params.get_bool("UpdateAvailable"))
 
   def _update_state(self):
@@ -191,9 +189,9 @@ class InstallUpdateButton(BigButton):
     threading.Thread(target=run, daemon=True).start()
 
 
-class BranchSelectPage(NavScroller):
+class BranchSelectPage(ListPanel):
   def __init__(self, on_select: Callable[[str], None]):
-    super().__init__()
+    super().__init__("Branch")
 
     params = ui_state.params
     current_git_branch = params.get("GitBranch") or ""
@@ -210,15 +208,15 @@ class BranchSelectPage(NavScroller):
 
     buttons = []
     for branch in branches:
-      btn = BigButton(branch, "", check_icon if branch == current_target else None, scroll=True)
+      btn = BigButton(branch, "", check_icon if branch == current_target else None)
       btn.set_click_callback(lambda b=branch: self.dismiss(lambda: on_select(b)))
       buttons.append(btn)
-    self._scroller.add_widgets(buttons)
+    self.add_rows(buttons)
 
 
 class TargetBranchButton(BigButton):
   def __init__(self, check_update_btn: CheckUpdateButton):
-    super().__init__("target branch", ui_state.params.get("UpdaterTargetBranch") or "",
+    super().__init__("Target branch", ui_state.params.get("UpdaterTargetBranch") or "",
                      description="Select the software branch to download on the next update check.")
     self._check_update_btn = check_update_btn
     self.set_click_callback(self._on_click)
@@ -244,22 +242,23 @@ class TargetBranchButton(BigButton):
     self._check_update_btn.check_for_update()
 
 
-class SoftwareLayoutMici(NavScroller):
+class SoftwareLayoutMici(ListPanel):
   def __init__(self):
-    super().__init__()
+    super().__init__("Software")
 
     def uninstall_openpilot_callback():
       ui_state.params.put_bool("DoUninstall", True, block=True)
 
-    uninstall_openpilot_btn = EngagedConfirmationButton("uninstall openpilot", "uninstall",
+    uninstall_openpilot_btn = EngagedConfirmationButton("Uninstall", "uninstall",
                                                         gui_app.texture("icons_mici/settings/device/uninstall.png", 64, 64),
                                                         uninstall_openpilot_callback, exit_on_confirm=False,
                                                         description="Remove openpilot from this device.",
                                                         description_icon=gui_app.texture("icons_mici/setup/factory_reset.png", 64, 64))
 
     check_update_btn = CheckUpdateButton()
-    self._scroller.add_widgets([
-      SoftwareInfoLayoutMici(),
+    self.add_rows([
+      InstalledRow("Version", lambda version, _branch, _commit, date: f"{version} ({date})", "Version"),
+      InstalledRow("Branch", lambda _version, branch, commit, _date: f"{branch} ({commit})", "GitBranch"),
       check_update_btn,
       InstallUpdateButton(),
       TargetBranchButton(check_update_btn),

@@ -2,7 +2,7 @@ import raylib_nb as rl
 
 from openpilot.cereal import log
 from openpilot.selfdrive.ui.mici.layouts.settings.network.wifi_ui import WifiIcon
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, ROW_ICON_SIZE
 from openpilot.common.hardware import HARDWARE
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.cellular_manager import CellularManager
@@ -22,7 +22,7 @@ class EsimNetworkButton(BigButton):
       NetworkStrength.good: gui_app.texture("icons_mici/settings/network/cell_strength_high.png", 64, 47),
       NetworkStrength.great: gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 64, 47),
     }
-    super().__init__("esim", "loading...", self._cell_icons[NetworkStrength.unknown], scroll=True, description=description)
+    super().__init__("eSIM", "Loading...", self._cell_icons[NetworkStrength.unknown], scroll=True, description=description)
 
   def _update_state(self):
     super()._update_state()
@@ -35,16 +35,16 @@ class EsimNetworkButton(BigButton):
   def _compute_state(self):
     cm = self._cellular_manager
     none_icon = self._cell_icons[NetworkStrength.unknown]
-    ip = cm.modem_state.get("ip_address") or "connecting..."
+    ip = cm.modem_state.get("ip_address") or "Connecting..."
     if cm.is_euicc is False:
       iccid = cm.modem_state.get("iccid") or ""
       if not iccid:
-        return "sim", "no sim", none_icon
-      return f"sim (...{iccid[-4:]})", ip, self._cell_icon()
+        return "SIM", "No SIM", none_icon
+      return f"SIM (...{iccid[-4:]})", ip, self._cell_icon()
 
     active = cm.active_profile
     if active is None:
-      return "esim", "loading...", none_icon
+      return "eSIM", "Loading...", none_icon
     return active.display_name, ip, self._cell_icon()
 
   def _cell_icon(self):
@@ -64,7 +64,7 @@ class WifiNetworkButton(BigButton):
     self._wifi_medium_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_medium.png", 64, 47)
     self._wifi_full_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_full.png", 64, 47)
 
-    super().__init__("wi-fi", "not connected", self._wifi_slash_txt, scroll=True, description=description)
+    super().__init__("Wi-Fi", "Not connected", self._wifi_slash_txt, scroll=True, description=description)
 
   def _update_state(self):
     super()._update_state()
@@ -74,15 +74,15 @@ class WifiNetworkButton(BigButton):
     wifi_state = self._wifi_manager.wifi_state
     display_network = next((n for n in self._wifi_manager.networks if n.ssid == wifi_state.ssid), None)
     if wifi_state.status == ConnectStatus.CONNECTING:
-      self.set_text(normalize_ssid(wifi_state.ssid or "wi-fi"))
-      self.set_value("starting" if self._wifi_manager.is_tethering_active() else "connecting...")
+      self.set_text(normalize_ssid(wifi_state.ssid or "Wi-Fi"))
+      self.set_value("Starting..." if self._wifi_manager.is_tethering_active() else "Connecting...")
     elif wifi_state.status == ConnectStatus.CONNECTED:
-      self.set_text(normalize_ssid(wifi_state.ssid or "wi-fi"))
-      self.set_value(self._wifi_manager.ipv4_address or "obtaining IP...")
+      self.set_text(normalize_ssid(wifi_state.ssid or "Wi-Fi"))
+      self.set_value(self._wifi_manager.ipv4_address or "Getting IP address...")
     else:
       display_network = None
-      self.set_text("wi-fi")
-      self.set_value("not connected")
+      self.set_text("Wi-Fi")
+      self.set_value("Not connected")
 
     if display_network is not None:
       strength = WifiIcon.get_strength_icon_idx(display_network.strength)
@@ -95,6 +95,11 @@ class WifiNetworkButton(BigButton):
     else:
       self.set_icon(self._wifi_slash_txt)
       self._draw_lock = False
+
+  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
+    super()._draw_row_trailing(x, center_y, alpha)
+    if self._draw_lock:
+      rl.draw_texture_ex(self._lock_txt, rl.Vector2(x + ROW_ICON_SIZE - 14, center_y), 0.0, 0.65, rl.Color(255, 255, 255, round(255 * alpha)))
 
   def _draw_content(self, btn_y: float):
     super()._draw_content(btn_y)

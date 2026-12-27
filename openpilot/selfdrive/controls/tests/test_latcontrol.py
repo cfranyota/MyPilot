@@ -25,7 +25,8 @@ class TestLatControl(OpenpilotTestCase):
   def test_saturation(self, car_name, controller):
     CarInterface = interfaces[car_name]
     CP = CarInterface.get_non_essential_params(car_name)
-    CI = CarInterface(CP)
+    CP_SP = CarInterface.get_non_essential_params_sp(CP, car_name)
+    CI = CarInterface(CP, CP_SP)
     VM = VehicleModel(CP)
 
     controller = controller(CP.as_reader(), CI, DT_CTRL)

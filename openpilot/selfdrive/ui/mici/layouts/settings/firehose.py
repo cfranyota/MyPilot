@@ -10,11 +10,11 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.ui.lib.api_helpers import get_token
 from openpilot.selfdrive.ui.ui_state import ui_state, device
 from openpilot.system.athena.registration import UNREGISTERED_DONGLE_ID
-from openpilot.selfdrive.ui.mici.widgets.button import GreyBigButton
-from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignmentVertical
+from openpilot.selfdrive.ui.mici.theme import theme
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, TextRow
+from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.scroller import NavScroller
 
 CARDS = [
   tr_noop("openpilot learns to drive by watching humans, like you, drive."),
@@ -94,61 +94,37 @@ class FirehoseLayoutBase(Widget):
       time.sleep(self.UPDATE_INTERVAL)
 
 
-class SegmentCountCard(GreyBigButton):
+class StatusRow(BigButton):
   def __init__(self):
-    super().__init__(tr("uploaded segments:"), "0")
-    self._label.set_font_weight(FontWeight.DISPLAY_REGULAR)
-    self._sub_label.set_font_weight(FontWeight.BOLD)
-    self._sub_label.set_font_size(64)
-    self._sub_label.set_alignment_vertical(TextAlignmentVertical.BOTTOM)
-    self._sub_label.set_text_color(rl.WHITE)
-
-
-class StatusCard(GreyBigButton):
-  ICON_SIZE = 32
-  ICON_SPACING = 14
-
-  def __init__(self):
-    super().__init__("firehose mode", "", gui_app.texture("icons_mici/settings/firehose.png", 52, 62))
-    self._check_icon = gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", self.ICON_SIZE, self.ICON_SIZE)
+    super().__init__("Firehose mode", " ")
     self.active = False
 
-  def _draw_subtitle(self, rect: rl.Rectangle):
-    if not self.active:
-      super()._draw_subtitle(rect)
-      return
-
-    # check to the left of the status text
-    offset = self.ICON_SIZE + self.ICON_SPACING
-    text_rect = rl.Rectangle(rect.x + offset, rect.y, rect.width - offset, rect.height)
-    text_height = self._sub_label.get_content_height(int(text_rect.width))
-    icon_y = rect.y + rect.height - (text_height + self.ICON_SIZE) / 2
-    rl.draw_texture_v(self._check_icon, rl.Vector2(rect.x, icon_y), rl.Color(255, 255, 255, int(255 * 0.9)))
-    super()._draw_subtitle(text_rect)
+  def _row_value_color(self) -> rl.Color:
+    return theme().accent if self.active else theme().sub
 
 
-class FirehoseLayout(NavScroller, FirehoseLayoutBase):
+class FirehoseLayout(ListPanel, FirehoseLayoutBase):
   def __init__(self):
-    super().__init__()
+    super().__init__("Firehose")
 
-    self._status_card = StatusCard()
-    self._segments_card = SegmentCountCard()
-    self._segments_card.set_visible(lambda: self._segment_count > 0)
+    self._status_row = StatusRow()
+    self._segments_row = BigButton(tr("Uploaded segments"), "0")
+    self._segments_row.set_visible(lambda: self._segment_count > 0)
 
-    self._scroller.add_widgets([
-      self._status_card,
-      self._segments_card,
-      *[GreyBigButton("", tr(text)) for text in CARDS],
+    self.add_rows([
+      self._status_row,
+      self._segments_row,
+      *[TextRow("", tr(text)) for text in CARDS],
     ])
 
   def _update_state(self):
     super()._update_state()
 
-    self._status_card.active = self._is_active()
-    status_text = tr("active") if self._status_card.active else tr("connect to an\nunmetered network")
-    if self._status_card.get_value() != status_text:
-      self._status_card.set_value(status_text)
+    self._status_row.active = self._is_active()
+    status_text = tr("Active") if self._status_row.active else tr("Connect to an unmetered network")
+    if self._status_row.get_value() != status_text:
+      self._status_row.set_value(status_text)
 
     segments_text = f"{self._segment_count:,}"
-    if self._segments_card.get_value() != segments_text:
-      self._segments_card.set_value(segments_text)
+    if self._segments_row.get_value() != segments_text:
+      self._segments_row.set_value(segments_text)

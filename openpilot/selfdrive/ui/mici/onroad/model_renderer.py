@@ -6,8 +6,9 @@ from openpilot.selfdrive.controls.radard import RADAR_TO_CAMERA
 from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
-from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
-from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseModelRenderer, CLIP_MARGIN, MAX_DRAW_DISTANCE, STOCK_PATH_GRADIENT
+from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
+from openpilot.selfdrive.ui.mici.theme import theme, with_alpha
+from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseModelRenderer, CLIP_MARGIN, MAX_DRAW_DISTANCE, MIN_DRAW_DISTANCE
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.polygon import Gradient, draw_polygon
 
@@ -20,11 +21,21 @@ STOP_SPEED = 1.0  # m/s, planned speed that counts as stopping
 STOP_APPEAR_DISTANCE = (8.0, 50.0)  # m
 STOP_LEAD_MARGIN = 15.0  # m, a lead this close past the stop is what it's stopping for
 
-LANE_LINE_COLORS = {
-  UIStatus.DISENGAGED: rl.Color(200, 200, 200, 255),
-  UIStatus.OVERRIDE: rl.Color(255, 255, 255, 255),
-  UIStatus.ENGAGED: rl.Color(0, 255, 64, 255),
-}
+PATH_ALPHA = 0.55
+PATH_BRAKE_COLOR = rl.Color(255, 115, 0, 255)
+PATH_BRAKE_ACCEL = (-0.5, -2.0)  # m/s^2, planned braking that starts and finishes the change to orange
+PATH_HALF_WIDTH = 0.9  # m
+PATH_EDGE_HALF_WIDTH = 0.07  # m
+
+
+def _lane_line_colors() -> dict[UIStatus, rl.Color]:
+  return {
+    UIStatus.DISENGAGED: rl.Color(200, 200, 200, 255),
+    UIStatus.OVERRIDE: rl.Color(255, 255, 255, 255),
+    UIStatus.ENGAGED: theme().accent,
+    UIStatus.LAT_ONLY: theme().steer,
+    UIStatus.LONG_ONLY: rl.Color(200, 200, 200, 255),
+  }
 
 
 def _faded(gradient: Gradient, alpha: float) -> Gradient:
@@ -99,6 +110,7 @@ class ModelRenderer(BaseModelRenderer):
     self._torque_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
     self._visible = 0.0
+    self._path_edges: list[np.ndarray] = []
 
   def _draw_offset(self) -> np.ndarray:
     # car space transform maps to rect-origin space
@@ -215,7 +227,7 @@ class ModelRenderer(BaseModelRenderer):
   def _get_ll_color(self, prob: float, adjacent: bool, left: bool):
     alpha = np.clip(prob, 0.0, 0.7) * self._visible
     if adjacent:
-      _base_color = self._status.color(LANE_LINE_COLORS)
+      _base_color = self._status.color(_lane_line_colors())
       color = rl.Color(_base_color.r, _base_color.g, _base_color.b, int(alpha * 255))
 
       # turn adjacent lls orange if torque is high
@@ -233,7 +245,7 @@ class ModelRenderer(BaseModelRenderer):
     return color
 
   def _draw_lane_lines(self):
-    """Draw lane lines and road edges. Two closest lines should be green (lane line or road edges)."""
+    """Draw lane lines and road edges. Two closest lines get the theme's color (lane line or road edges)."""
     offset = self._draw_offset()
 
     for i, lane_line in enumerate(self._lane_lines):
@@ -247,22 +259,55 @@ class ModelRenderer(BaseModelRenderer):
       if road_edge.projected_points.size == 0:
         continue
 
-      # if closest lane lines are not confident, make road edges green
+      # if closest lane lines are not confident, color the road edges
       color = self._get_ll_color(float(1.0 - self._road_edge_stds[i]), float(self._lane_line_probs[i + 1]) < 0.25, i == 0)
       draw_polygon(self._rect, road_edge.projected_points + offset, color)
+
+  def _update_model(self, lead, path_x_array):
+    super()._update_model(lead, path_x_array)
+
+    # steering only draws the edges of the path, same length as the path
+    max_distance = np.clip(path_x_array[-1], MIN_DRAW_DISTANCE, MAX_DRAW_DISTANCE)
+    if lead and lead.present:
+      lead_d = lead.dRel * 2.0
+      max_distance = np.clip(lead_d - min(lead_d * 0.35, 10.0), 0.0, max_distance)
+    max_idx = self._get_path_length_idx(path_x_array, max_distance)
+    self._path_edges = [self._map_line_to_polygon(self._path.raw_points + np.array([0, side * PATH_HALF_WIDTH, 0], dtype=np.float32), PATH_EDGE_HALF_WIDTH,
+                                                  self._path_offset_z, max_idx, max_distance, allow_invert=False) for side in (-1, 1)]
+
+  def _update_path_gradient(self):
+    # the theme's color, turning orange where openpilot plans to brake
+    # white while openpilot isn't steering by itself, like the lane lines
+    not_steering = self._status.weight(UIStatus.OVERRIDE) + self._status.weight(UIStatus.LONG_ONLY)
+    base = lerp_color(theme().accent, rl.Color(255, 255, 255, 255), not_steering)
+    path_pts = self._path.projected_points + self._draw_offset()
+    count = min(len(path_pts) // 2, len(self._acceleration_x))
+    y = 1 - (path_pts[:count, 1] - self._rect.y) / self._rect.height  # 0 is bottom, 1 is top
+    keep = np.flatnonzero((y >= 0) & (y <= 1))
+    colors, stops = [], []
+    for i in keep[::2]:
+      brake = float(np.interp(-self._acceleration_x[i], [-a for a in PATH_BRAKE_ACCEL], [0.0, 1.0])) if ui_state.has_longitudinal_control else 0.0
+      alpha = float(np.interp(y[i], [0.4, 0.75], [PATH_ALPHA, 0.0]))
+      colors.append(with_alpha(lerp_color(base, PATH_BRAKE_COLOR, brake), alpha))
+      stops.append(float(y[i]))
+    self._path_gradient = Gradient(start=(0.0, 1.0), end=(0.0, 0.0), colors=colors, stops=stops)
 
   def _draw_path(self):
     if not self._path.projected_points.size:
       return
 
-    path_pts = self._path.projected_points + self._draw_offset()
+    # a filled path while openpilot controls gas and brake, only its edges while it just steers
+    steer_only = self._status.weight(UIStatus.LAT_ONLY)
+    filled = self._visible - steer_only
+    if filled > 1e-2 and len(self._path_gradient.colors) > 1:
+      draw_polygon(self._rect, self._path.projected_points + self._draw_offset(), gradient=_faded(self._path_gradient, filled))
 
-    if not ui_state.has_longitudinal_control:
-      draw_polygon(self._rect, path_pts, gradient=_faded(STOCK_PATH_GRADIENT, self._visible))
-    elif len(self._path_gradient.colors) > 1:
-      draw_polygon(self._rect, path_pts, gradient=_faded(self._path_gradient, self._visible))
-    else:
-      draw_polygon(self._rect, path_pts, rl.Color(255, 255, 255, round(30 * self._visible)))
+    if steer_only > 1e-2:
+      steer = theme().steer
+      gradient = Gradient((0.0, 1.0), (0.0, 0.0), [with_alpha(steer, 0.9), with_alpha(steer, 0.9), with_alpha(steer, 0.0)], [0.0, 0.4, 0.75])
+      for edge in self._path_edges:
+        if edge.size:
+          draw_polygon(self._rect, edge + self._draw_offset(), gradient=_faded(gradient, steer_only))
 
   def _draw_lead_indicator(self):
     offset = self._draw_offset()

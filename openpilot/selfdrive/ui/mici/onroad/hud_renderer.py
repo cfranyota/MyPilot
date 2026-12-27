@@ -4,9 +4,11 @@ import raylib_nb as rl
 from dataclasses import dataclass
 from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.mici.onroad import DIMMED_ICON_ALPHA, glow_highlight_texture
+from openpilot.selfdrive.ui.mici.onroad.blind_spot_indicators import BlindSpotIndicators
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import SHADOW_OFFSET, SHADOW_SIGMA
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
+from openpilot.selfdrive.ui.mici.theme import INK, draw_card, theme, with_alpha
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus, ChestnutState
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr
@@ -18,12 +20,12 @@ from openpilot.common.filter_simple import FirstOrderFilter
 # Constants
 SET_SPEED_NA = 255
 KM_TO_MILE = 0.621371
-CRUISE_DISABLED_CHAR = '–'
 
-SET_SPEED_PERSISTENCE = 2.5  # seconds
+SET_SPEED_PERSISTENCE = 2.5  # seconds, for changes that only show briefly
 WHEEL_SIZE = 52
+STATUS_FONT_SIZE = 30
+TORQUE_BAR_INSET = 80
 WHEEL_WHITE = rl.Color(255, 255, 255, 255)
-WHEEL_GREEN = rl.Color(0, 255, 64, 255)
 WHEEL_ORANGE = rl.Color(255, 115, 0, 255)
 
 
@@ -31,8 +33,8 @@ WHEEL_ORANGE = rl.Color(255, 115, 0, 255)
 class FontSizes:
   current_speed: int = 176
   speed_unit: int = 66
-  max_speed: int = 36
-  set_speed: int = 112
+  max_speed: int = 30
+  set_speed: int = 96
   personality: int = 72
 
 
@@ -99,6 +101,7 @@ class HudRenderer(Widget):
     self._chestnut_fade_time: float = 0
 
     self._can_draw_top_icons = True
+    self._compact = False
     self._show_wheel_critical = False
 
     self._font_bold: rl.Font = gui_app.font(FontWeight.BOLD)
@@ -107,6 +110,7 @@ class HudRenderer(Widget):
     self._font_display: rl.Font = gui_app.font(FontWeight.DISPLAY)
 
     self._torque_bar = TorqueBar()
+    self._blind_spot_indicators = BlindSpotIndicators()
 
     self._txt_wheel: rl.Texture = gui_app.texture('icons_mici/wheel.png', WHEEL_SIZE, WHEEL_SIZE)
     self._txt_wheel_highlight = glow_highlight_texture('icons_mici/wheel.png', WHEEL_SIZE)
@@ -120,6 +124,8 @@ class HudRenderer(Widget):
 
     self._set_speed_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._set_speed_alpha = 0.0
+    self._set_speed_width = 0.0
+    self._personality_alpha = 0.0
     self._personality_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._chestnut_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
 
@@ -134,9 +140,13 @@ class HudRenderer(Widget):
     """Set whether to draw the top part of the HUD."""
     self._can_draw_top_icons = can_draw_top_icons
 
+  def set_compact(self, compact: bool):
+    """With navigation, the top left is for driver monitoring. Only show changes to the set speed there, for a moment."""
+    self._compact = compact
+
   def drawing_top_icons(self) -> bool:
     # whether we're drawing any top icons currently
-    return bool(self._set_speed_alpha > 1e-2)
+    return max(self._set_speed_alpha, self._personality_alpha) > 1e-2
 
   def _update_state(self) -> None:
     """Update HUD state based on car state and controls state."""
@@ -177,12 +187,24 @@ class HudRenderer(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""
 
-    self._torque_bar.render(rect)
+    # between the steering wheel and the bar on the right
+    inset = 0 if self._compact else TORQUE_BAR_INSET
+    self._torque_bar.render(rl.Rectangle(rect.x + inset, rect.y, rect.width - 2 * inset, rect.height))
 
+    # alerts use the same space
+    self._blind_spot_indicators.update()
+
+    self._set_speed_alpha = self._personality_alpha = 0.0
     if self.is_cruise_set:
       self._draw_set_speed(rect)
 
+    if not self._compact and self._can_draw_top_icons:
+      self._draw_status(rect)
+
     self._draw_model_source(rect)
+
+    if self._can_draw_top_icons:
+      self._blind_spot_indicators.render(rect)
 
   def render_steering_wheel(self, rect: rl.Rectangle) -> None:
     """Draw the steering wheel centered at the bottom of rect, after render() has updated state."""
@@ -210,13 +232,14 @@ class HudRenderer(Widget):
     if alpha < 1e-2:
       return
 
-    pos = rl.Vector2(rect.x + 14, rect.y + rect.height - 10 - icon.height)
+    pos = rl.Vector2(rect.x + 88, rect.y + rect.height - 14 - icon.height)
     rl.draw_texture_ex(icon, pos, 0.0, 1.0, rl.Color(255, 255, 255, int(255 * opacity * alpha)))
 
   def _draw_steering_wheel(self, rect: rl.Rectangle) -> None:
-    engaged = self._status.weight(UIStatus.ENGAGED)
+    engaged = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LAT_ONLY)
     critical = self._wheel_critical_filter.update(self._show_wheel_critical) * engaged
-    status_color = self._status.color({UIStatus.ENGAGED: WHEEL_GREEN, UIStatus.OVERRIDE: WHEEL_WHITE, UIStatus.DISENGAGED: WHEEL_WHITE})
+    status_color = self._status.color({UIStatus.ENGAGED: theme().accent, UIStatus.LAT_ONLY: theme().steer,
+                                       UIStatus.OVERRIDE: WHEEL_WHITE, UIStatus.DISENGAGED: WHEEL_WHITE})
     wheel_color = lerp_color(status_color, WHEEL_ORANGE, critical)
     wheel_txt = self._txt_wheel
 
@@ -234,30 +257,45 @@ class HudRenderer(Widget):
                         rl.Rectangle(pos_x, pos_y, wheel_txt.width, wheel_txt.height),
                         rl.Vector2(wheel_txt.width / 2, wheel_txt.height / 2), rotation, rl.Color(255, 255, 255, int(alpha * engaged)))
 
+  def _draw_status(self, rect: rl.Rectangle) -> None:
+    for status, text, color in ((UIStatus.LAT_ONLY, "Steering only", theme().steer),
+                                (UIStatus.LONG_ONLY, "Cruise only", INK),
+                                (UIStatus.DISENGAGED, "Off", INK)):
+      # one at a time while fading from one to the next
+      alpha = max(2 * self._status.weight(status) - 1, 0.0) * (1 - self._personality_alpha)
+      x = rect.x + 16
+      if status == UIStatus.LONG_ONLY:
+        # next to the set speed
+        x += (self._set_speed_width + 16) * self._set_speed_alpha
+      else:
+        alpha *= 1 - self._set_speed_alpha
+      if alpha < 1e-2:
+        continue
+      size = measure_text_cached(self._font_semi_bold, tr(text), STATUS_FONT_SIZE)
+      draw_card(rl.Rectangle(x, rect.y + 16, size.x + 28, 46), rl.Color(0, 0, 0, round(200 * alpha)), 16)
+      rl.draw_text_ex(self._font_semi_bold, tr(text), rl.Vector2(x + 14, rect.y + 39 - size.y / 2), STATUS_FONT_SIZE, 0, with_alpha(color, alpha))
+
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
-    """Draw the MAX speed indicator box."""
-    visible = 0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE and self._can_draw_top_icons
-    engaged = 1 - self._status.weight(UIStatus.DISENGAGED)
-    alpha = self._set_speed_alpha_filter.update(visible and not self._show_personality) * engaged
-    personality_alpha = self._personality_alpha_filter.update(visible and self._show_personality)
-    self._set_speed_alpha = max(alpha, personality_alpha)
+    """Draw the set speed, or the driving personality for a moment after it changes."""
+    changed = 0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE
+    show_personality = changed and self._show_personality
+    show_speed = (changed or not self._compact) and not show_personality
+    engaged = 1 - self._status.weight(UIStatus.DISENGAGED) - self._status.weight(UIStatus.LAT_ONLY)
+    self._set_speed_alpha = alpha = self._set_speed_alpha_filter.update(show_speed and self._can_draw_top_icons) * engaged
+    self._personality_alpha = personality_alpha = self._personality_alpha_filter.update(show_personality and self._can_draw_top_icons)
 
     if personality_alpha > 1e-2:
-      _draw_text(self._font_bold, tr(self._personality), rl.Vector2(rect.x + 17, rect.y + 6), FONT_SIZES.personality, personality_alpha, rect)
-      _draw_text(self._font_semi_bold, tr("driving personality"), rl.Vector2(rect.x + 17, rect.y + 88), FONT_SIZES.max_speed, personality_alpha, rect)
+      _draw_text(self._font_bold, tr(self._personality).capitalize(), rl.Vector2(rect.x + 17, rect.y + 6), FONT_SIZES.personality, personality_alpha, rect)
+      _draw_text(self._font_semi_bold, tr("Driving personality"), rl.Vector2(rect.x + 19, rect.y + 86), FONT_SIZES.max_speed, personality_alpha, rect)
+
+    set_speed = self.set_speed if ui_state.is_metric else self.set_speed * KM_TO_MILE
+    set_speed_text = str(round(set_speed))
+    self._set_speed_width = measure_text_cached(self._font_display, set_speed_text, FONT_SIZES.set_speed).x
     if alpha < 1e-2:
       return
 
-    x = rect.x
-    y = rect.y
-
-    set_speed = self.set_speed
-    if self.is_cruise_set and not ui_state.is_metric:
-      set_speed *= KM_TO_MILE
-
-    set_speed_text = CRUISE_DISABLED_CHAR if not self.is_cruise_set else str(round(set_speed))
-    _draw_text(self._font_display, set_speed_text, rl.Vector2(x + 13 + 4, y + 3 - 8 - 3 + 4), FONT_SIZES.set_speed, alpha, rect)
-    _draw_text(self._font_semi_bold, tr("MAX"), rl.Vector2(x + 25, y + FONT_SIZES.set_speed - 7 + 4), FONT_SIZES.max_speed, alpha, rect)
+    _draw_text(self._font_display, set_speed_text, rl.Vector2(rect.x + 17, rect.y - 4), FONT_SIZES.set_speed, alpha, rect)
+    _draw_text(self._font_semi_bold, tr("MAX"), rl.Vector2(rect.x + 22, rect.y + 86), FONT_SIZES.max_speed, alpha, rect)
 
   def _draw_current_speed(self, rect: rl.Rectangle) -> None:
     """Draw the current vehicle speed and unit."""
