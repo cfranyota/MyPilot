@@ -163,7 +163,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ScreenSleep", {PERSISTENT, INT, "2"}},  // index into SCREEN_SLEEP_MINUTES in selfdrive/ui/ui_state.py
     {"SideCars", {PERSISTENT, BOOL, "1"}},
     {"SoundSet", {PERSISTENT, INT, "0"}},  // index into SOUND_SETS in selfdrive/ui/sound_sets.py
-    {"TrafficMode", {PERSISTENT, BOOL, "0"}},  // follows closer at low speed, with any driving personality
+    {"TrafficMode", {PERSISTENT, BOOL, "0"}},  // MADMAX: follows closer at low speed, with any driving personality
 
     // --- ported from sunnypilot --- //
     {"BlindSpot", {PERSISTENT, BOOL, "0"}},

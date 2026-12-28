@@ -6,7 +6,7 @@ Themes only recolor normal states. Warnings stay orange and red in every theme.
 import itertools
 import raylib_nb as rl
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
   from openpilot.common.params import Params
@@ -19,6 +19,8 @@ else:
 THEME_PARAM = "MyPilotTheme"
 
 INK = rl.Color(255, 255, 255, 230)
+GREEN = rl.Color(52, 199, 60, 255)  # the same in every theme
+RED = rl.Color(255, 52, 44, 255)
 BACKGROUND = ((0, 7), (74, 27), (150, 40), (240, 52))  # y, gray level
 
 
@@ -80,9 +82,9 @@ def draw_background(rect: rl.Rectangle):
                                  rl.Color(top, top, top + 2, 255), rl.Color(bottom, bottom, bottom + 3, 255))
 
 
-def draw_switch(x: float, y: float, width: float, height: float, checked: bool, alpha: float = 1.0):
+def draw_switch(x: float, y: float, width: float, height: float, checked: bool, alpha: float = 1.0, color: Union[rl.Color, None] = None):
   t = theme()
   radius = height / 2
-  draw_card(rl.Rectangle(x, y, width, height), with_alpha(t.accent if checked else t.card_pressed, alpha), radius)
+  draw_card(rl.Rectangle(x, y, width, height), with_alpha((color or t.accent) if checked else t.card_pressed, alpha), radius)
   knob_x = x + width - radius if checked else x + radius
-  rl.draw_circle_v(rl.Vector2(knob_x, y + radius), radius - 4, with_alpha(t.on_accent if checked else INK, alpha))
+  rl.draw_circle_v(rl.Vector2(knob_x, y + radius), radius - 4, with_alpha(INK if not checked else rl.WHITE if color else t.on_accent, alpha))

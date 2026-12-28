@@ -1,7 +1,7 @@
 """
 Line around the driving screen that shows what the model is doing: a green shimmer while openpilot controls the
 gas and brakes, a red swirl while the model plans to stop with no car to stop behind, like at a light or stop sign,
-and blue while it only steers.
+and blue while it only steers. With MADMAX on, it's always the red swirl.
 """
 import math
 
@@ -89,6 +89,7 @@ class ModelBorder:
     self._red = FirstOrderFilter(0.0, 0.12, dt)
     self._swirl = FirstOrderFilter(0.0, 0.3, dt)
     self._swirl_start = 0.0
+    self._madmax = FirstOrderFilter(0.0, 0.12, dt)
     self._strips: list[tuple] = []  # x, y, border pixels, which colors they have, their coverage, picture, texture
     self._size = (0, 0)
 
@@ -120,10 +121,15 @@ class ModelBorder:
       if swirl > 0.01:
         stop += red_swirl(now - self._swirl_start) * swirl
       colors += stop * red
-    return (colors * green + np.array(BLUE) * blue) / total
+    colors = (colors * green + np.array(BLUE) * blue) / total
+    madmax = self._madmax.x
+    if madmax > 0.01:
+      status = min(green + blue, 1.0) * (1 - madmax)
+      colors = (colors * status + red_swirl(now) * madmax) / (status + madmax)
+    return colors
 
-  def render(self, rect: rl.Rectangle, green: float, blue: float, planning_stop: bool, v_ego: float, hidden: float):
-    """hidden is how much a warning takes over the edge of the screen."""
+  def render(self, rect: rl.Rectangle, green: float, blue: float, planning_stop: bool, v_ego: float, hidden: float, madmax: bool = False):
+    """hidden is how much a warning takes over the edge of the screen. madmax shows even while you drive."""
     now = rl.get_time()
     was_red = self._stop.red
     self._stop.update(now, planning_stop and green > 0.5, v_ego)
@@ -132,7 +138,8 @@ class ModelBorder:
     self._red.update(float(self._stop.red))
     self._swirl.update(float(self._stop.moving))
 
-    alpha = min(green + blue, 1.0) * (1 - hidden)
+    madmax_weight = self._madmax.update(float(madmax))
+    alpha = (min(green + blue, 1.0) * (1 - madmax_weight) + madmax_weight) * (1 - hidden)
     if alpha < 1e-2:
       return
     size = int(rect.width), int(rect.height)

@@ -557,7 +557,7 @@ class DrawnHud(Widget):
     draw_centered(self._driver, x, y + 122, self._on_cover(GREEN if watching else ORANGE if active else DIM))
 
     if ui_state.has_longitudinal_control:
-      lit = lerp_color(GRAY, theme().accent if sm['selfdriveStateSP'].trafficMode else GREEN, cruise)  # traffic mode follows closer at low speed
+      lit = lerp_color(GRAY, RED if sm['selfdriveStateSP'].trafficMode else GREEN, cruise)  # MADMAX follows closer at low speed
       for i, texture in enumerate(self._distance):
         draw_centered(texture, x, y + 154 + 12 * i, self._on_cover(lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6)))
 
@@ -686,7 +686,8 @@ class DrawnView(Widget):
       pedals += engaged
     else:  # the car's own cruise control has the gas and brakes
       pedals, steering = 0.0, steering + engaged
-    self._border.render(rect, pedals, steering, self.road.planning_stop, ui_state.sm['carState'].vEgo, hidden)
+    madmax = ui_state.has_longitudinal_control and ui_state.sm['selfdriveStateSP'].trafficMode
+    self._border.render(rect, pedals, steering, self.road.planning_stop, ui_state.sm['carState'].vEgo, hidden, madmax)
 
   def _render(self, rect: rl.Rectangle):
     rl.draw_texture_ex(self._background, rl.Vector2(rect.x, rect.y), 0.0, 1.0, rl.WHITE)

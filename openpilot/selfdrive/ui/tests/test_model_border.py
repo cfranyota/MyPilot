@@ -11,7 +11,7 @@ FPS = 60
 
 
 def is_red(color):
-  return color[0] > 2 * color[1]
+  return color[0] > 1.5 * color[1]  # the bright tips are orange
 
 
 @pytest.fixture
@@ -25,11 +25,11 @@ def drive(monkeypatch):
   monkeypatch.setattr(border, '_build', lambda *size: drawn.append(size))
   rect = SimpleNamespace(x=0, y=0, width=W, height=H)
 
-  def run(seconds, stop=False, v_ego=12.0, green=1.0, blue=0.0, hidden=0.0):
+  def run(seconds, stop=False, v_ego=12.0, green=1.0, blue=0.0, hidden=0.0, madmax=False):
     drawn.clear()
     for _ in range(round(seconds * FPS)):
       now[0] += 1 / FPS
-      border.render(rect, green, blue, stop, v_ego, hidden)
+      border.render(rect, green, blue, stop, v_ego, hidden, madmax)
     return border.colors(now[0], green, blue)
   run.drawn = drawn
   return run
@@ -61,6 +61,17 @@ def test_draws_nothing_when_you_drive_or_a_warning_shows(drive):
   assert not drive.drawn
   drive(0.5)
   assert drive.drawn
+
+
+@pytest.mark.parametrize("state", [{}, {'stop': True}, {'v_ego': 0.0}, {'stop': True, 'v_ego': 0.0}, {'green': 0.0, 'blue': 1.0}, {'green': 0.0}])
+def test_madmax_always_swirls_red(drive, state):
+  drive(1, madmax=True, **state)
+  assert drive.drawn
+  a, b = drive(0.1, madmax=True, **state), drive(0.1, madmax=True, **state)
+  assert all(is_red(c) for c in a) and np.abs(a - b).max() > 50
+  drive(0.5, madmax=True, hidden=1.0, **state)
+  assert not drive.drawn  # warnings still take over
+  assert not any(is_red(c) for c in drive(2))  # and back to normal
 
 
 def test_no_flicker():

@@ -2,6 +2,7 @@ from opendbc.car.toyota.values import ToyotaFlags
 from openpilot.cereal import log
 
 from openpilot.selfdrive.controls.lib.speed_settings import ACCEL_PROFILES
+from openpilot.selfdrive.ui.mici.theme import GREEN, RED
 from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
 from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel
 from openpilot.system.ui.lib.application import gui_app
@@ -21,18 +22,21 @@ class DrivingLayoutMici(CardPanel):
                                                                "Aggressive follows closer, with firmer gas and braking.\n" +
                                                                "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
                                                                "Use the steering wheel distance button on supported cars.")
-    self._traffic_mode = BigParamControl("Traffic Mode", "TrafficMode",
-                                         description="Follows closer in slow traffic, with any driving personality.\n" +
-                                                     "It leaves about 1 second to the car ahead below 25 mph (40 km/h),\n" +
-                                                     "and goes back to your personality's distance by 40 mph (65 km/h).")
+    self._madmax = BigParamControl("MADMAX", "TrafficMode",
+                                   description="Follows closer in slow traffic, with any driving personality.\n" +
+                                               "It leaves about 1 second to the car ahead below 25 mph (40 km/h),\n" +
+                                               "and goes back to your personality's distance by 40 mph (65 km/h).\n" +
+                                               "The edge of the driving screen swirls red the whole time it's on.")
+    self._madmax.set_card_color(RED)
     self._accel_profile = BigMultiParamToggle("Acceleration", "AccelProfile", list(ACCEL_PROFILES),
                                               description="Standard is openpilot's normal acceleration.\n" +
                                                           "Eco speeds up gently, so give it gas yourself when you merge.\n" +
                                                           "Sport speeds up quicker when the road is clear. Braking stays the same.")
+    self._accel_profile.set_option_colors({"Eco": GREEN, "Sport": RED})
     self._takeoff = BigParamControl("Faster takeoff", "FasterTakeoff",
                                     description="Speeds up quicker after a stop when the car ahead pulls away.\n" +
                                                 "It never goes before the driving model wants to.")
-    for card in (self._traffic_mode, self._accel_profile, self._takeoff):
+    for card in (self._madmax, self._accel_profile, self._takeoff):
       card.set_visible(lambda: ui_state.has_longitudinal_control)
     self._initial_cruise_speed = InitialCruiseSpeedButton()
     self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
@@ -55,7 +59,7 @@ class DrivingLayoutMici(CardPanel):
       (self._personality_toggle, "car"),
       (self._accel_profile, "speed"),
       (self._takeoff, "takeoff"),
-      (self._traffic_mode, "traffic"),
+      (self._madmax, "traffic"),
       (self._smooth_long, "slowing"),
       (self._initial_cruise_speed, "speed"),
       (always_on_dm_toggle, "person"),
@@ -66,7 +70,7 @@ class DrivingLayoutMici(CardPanel):
     # Toggle lists
     self._refresh_toggles = (
       ("ToyotaTSS2Smooth", self._smooth_long),
-      ("TrafficMode", self._traffic_mode),
+      ("TrafficMode", self._madmax),
       ("FasterTakeoff", self._takeoff),
       ("IsLdwEnabled", ldw_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),

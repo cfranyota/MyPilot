@@ -49,17 +49,19 @@ CARD_SWITCH_WIDTH, CARD_SWITCH_HEIGHT = 66, 38
 NUMBER_BAR_COLOR = rl.Color(18, 18, 20, 255)
 
 
-def draw_number_bar(x: float, center_y: float, count: int, selected: int, alpha: float = 1.0):
+def draw_number_bar(x: float, center_y: float, count: int, selected: int, alpha: float = 1.0, color: Union[rl.Color, None] = None):
   """which of a few options is selected, one number each"""
   t = theme()
   y = center_y - NUMBER_BAR_HEIGHT / 2
   draw_card(rl.Rectangle(x, y, count * NUMBER_WIDTH, NUMBER_BAR_HEIGHT), with_alpha(NUMBER_BAR_COLOR, alpha), NUMBER_BAR_HEIGHT / 2)
-  draw_card(rl.Rectangle(x + selected * NUMBER_WIDTH + 3, y + 3, NUMBER_WIDTH - 6, NUMBER_BAR_HEIGHT - 6), with_alpha(t.accent, alpha), NUMBER_WIDTH / 2)
+  draw_card(rl.Rectangle(x + selected * NUMBER_WIDTH + 3, y + 3, NUMBER_WIDTH - 6, NUMBER_BAR_HEIGHT - 6),
+            with_alpha(color or t.accent, alpha), NUMBER_WIDTH / 2)
   font = gui_app.font(FontWeight.BOLD)
   for i in range(count):
     size = measure_text_cached(font, str(i + 1), 22)
     pos = rl.Vector2(x + (i + 0.5) * NUMBER_WIDTH - size.x / 2, center_y - size.y / 2)
-    rl.draw_text_ex(font, str(i + 1), pos, 22, 0, with_alpha(t.on_accent if i == selected else t.sub, alpha))
+    text_color = t.sub if i != selected else rl.WHITE if color else t.on_accent
+    rl.draw_text_ex(font, str(i + 1), pos, 22, 0, with_alpha(text_color, alpha))
 
 
 class ScrollState(Enum):
@@ -187,6 +189,7 @@ class BigButton(BaseButton):
   _card = False
   _card_icon: Union[rl.Texture, None] = None
   _card_icon_tinted = True
+  _card_color: Union[rl.Color, None] = None  # of the name and the icon
 
   """A lightweight stand-in for the Qt BigButton, drawn & updated each frame."""
 
@@ -265,6 +268,13 @@ class BigButton(BaseButton):
     if icon is not None:
       self._card_icon = gui_app.texture(f"icons_mypilot/{icon}.png", CARD_ICON_SIZE, CARD_ICON_SIZE)
 
+  def set_card_color(self, color: rl.Color):
+    """For the name, the icon and the switch, instead of the theme's"""
+    self._card_color = color
+
+  def _icon_color(self) -> rl.Color:
+    return self._card_color or theme().accent
+
   def _has_card_control(self) -> bool:
     return False
 
@@ -279,7 +289,7 @@ class BigButton(BaseButton):
     width, height = icon.width * scale, icon.height * scale
     rotation = (rl.get_time() - self._rotate_icon_t) * 180 if self._rotate_icon_t is not None else 0
     rl.draw_texture_pro(icon, rl.Rectangle(0, 0, icon.width, icon.height), rl.Rectangle(x, y, width, height), rl.Vector2(width / 2, height / 2),
-                        rotation, with_alpha(theme().accent if self._card_icon_tinted else rl.WHITE, alpha))
+                        rotation, with_alpha(self._icon_color() if self._card_icon_tinted else rl.WHITE, alpha))
 
   @staticmethod
   def _fit_card_text(font: rl.Font, text: str, sizes: range, width: float, max_lines: int) -> tuple[int, list[str]]:
@@ -308,7 +318,7 @@ class BigButton(BaseButton):
 
     width = rect.width - 2 * CARD_PADDING
     title_font, value_font = gui_app.font(FontWeight.BOLD), gui_app.font(FontWeight.MEDIUM)
-    blocks = [(title_font, *self._fit_card_text(title_font, self.text, CARD_TITLE_SIZES, width, 2), LABEL_COLOR)]
+    blocks = [(title_font, *self._fit_card_text(title_font, self.text, CARD_TITLE_SIZES, width, 2), self._card_color or LABEL_COLOR)]
     if self.value.strip():
       # one line when there's a switch or numbers under it
       lines = 1 if self._has_card_control() else 4 - len(blocks[0][2])
@@ -548,7 +558,7 @@ class BigToggle(BigButton):
     return True
 
   def _draw_card_control(self, x: float, y: float, alpha: float):
-    draw_switch(x - CARD_SWITCH_WIDTH / 2, y - CARD_SWITCH_HEIGHT / 2, CARD_SWITCH_WIDTH, CARD_SWITCH_HEIGHT, self._checked, alpha)
+    draw_switch(x - CARD_SWITCH_WIDTH / 2, y - CARD_SWITCH_HEIGHT / 2, CARD_SWITCH_WIDTH, CARD_SWITCH_HEIGHT, self._checked, alpha, self._card_color)
 
   def _row_trailing_width(self) -> int:
     return ROW_SWITCH_WIDTH
@@ -569,6 +579,7 @@ class BigMultiToggle(BigToggle):
     assert len(options) > 0
     self._options = options
     self._select_callback = select_callback
+    self._option_colors: dict[str, rl.Color] = {}
     self._bar_x = 0.0
 
     self.set_value(self._options[0])
@@ -583,6 +594,13 @@ class BigMultiToggle(BigToggle):
     if self._select_callback:
       self._select_callback(self.value)
 
+  def set_option_colors(self, colors: dict[str, rl.Color]):
+    """For options that aren't in the theme's color when they're selected"""
+    self._option_colors = colors
+
+  def _icon_color(self) -> rl.Color:
+    return self._option_colors.get(self.value) or super()._icon_color()
+
   def _draw_card_control(self, x: float, y: float, alpha: float):
     self._draw_row_trailing(x - self._row_trailing_width() / 2, y, alpha)
 
@@ -590,11 +608,11 @@ class BigMultiToggle(BigToggle):
     return NUMBER_WIDTH * len(self._options)
 
   def _row_value_color(self) -> rl.Color:
-    return theme().accent
+    return self._option_colors.get(self.value) or theme().accent
 
   def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
     self._bar_x = x
-    draw_number_bar(x, center_y, len(self._options), self._options.index(self.value), alpha)
+    draw_number_bar(x, center_y, len(self._options), self._options.index(self.value), alpha, self._option_colors.get(self.value))
 
   def _draw_content(self, btn_y: float):
     # don't draw the switch from BigToggle
