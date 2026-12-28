@@ -2,7 +2,7 @@
 Line around the driving screen that shows what the model is doing: a green shimmer while openpilot controls the
 gas and brakes, a red swirl while the model plans to stop with no car to stop behind, like at a light or stop sign,
 and blue while it only steers. With MADMAX on, it's always the red swirl.
-When a car is in a blind spot, that side of the line pulses orange, including the rounded corners.
+When a car is in a blind spot, that side of the line pulses orange, including the corners.
 """
 import math
 
@@ -10,10 +10,10 @@ import numpy as np
 import raylib_nb as rl
 
 from openpilot.common.filter_simple import FirstOrderFilter
-from openpilot.selfdrive.ui.mici.onroad.status_border import BORDER_RADIUS
+from openpilot.selfdrive.ui.mici.onroad.status_border import BORDER_WIDTH
 from openpilot.system.ui.lib.application import gui_app
 
-WIDTH = 8  # pixels
+WIDTH = BORDER_WIDTH  # pixels
 STEPS = 512  # colors around the screen
 STOP_HOLD = 0.5  # s, red stays this long after the planned stop is gone, so it doesn't flicker
 MOVING = 0.3  # m/s
@@ -45,7 +45,7 @@ def _smoothstep(edge0: float, edge1: float, x: np.ndarray) -> np.ndarray:
 
 
 def bsm_segment_weights(around: np.ndarray = AROUND) -> tuple[np.ndarray, np.ndarray]:
-  """How much of the ring is the left or right BSM segment, including the rounded corners."""
+  """How much of the ring is the left or right BSM segment, including the corners."""
   # clockwise from the top middle: right side ~0.25, left side ~0.75
   left = _smoothstep(0.58, 0.70, around) * (1 - _smoothstep(0.80, 0.92, around))
   right = _smoothstep(0.08, 0.20, around) * (1 - _smoothstep(0.30, 0.42, around))
@@ -69,20 +69,16 @@ def red_swirl(t: float) -> np.ndarray:
 
 
 def ring(width: int, height: int) -> tuple[np.ndarray, np.ndarray]:
-  """For each pixel: how much of it the border covers, and which of the colors around the screen it has."""
+  """For each pixel: whether the border covers it, and which of the colors around the screen it has."""
   x, y = np.meshgrid(np.arange(width) + 0.5 - width / 2, np.arange(height) + 0.5 - height / 2)
-  straight_x, straight_y = width / 2 - BORDER_RADIUS, height / 2 - BORDER_RADIUS
-  over_x, over_y = np.abs(x) - straight_x, np.abs(y) - straight_y
-  # distance inside the rounded outside edge
-  inside = BORDER_RADIUS - np.hypot(np.maximum(over_x, 0), np.maximum(over_y, 0)) - np.minimum(np.maximum(over_x, over_y), 0)
-  coverage = np.clip(inside + 0.5, 0, 1) * np.clip(WIDTH - inside + 0.5, 0, 1)
+  from_side, from_top = width / 2 - np.abs(x), height / 2 - np.abs(y)  # to the nearest edges
+  coverage = (np.minimum(from_side, from_top) < WIDTH).astype(float)
 
-  # how far around, in the top right quarter: along the top, around the corner, then down the side
-  radius = BORDER_RADIUS - WIDTH / 2
-  corner = np.arctan2(np.maximum(over_x, 0), np.maximum(over_y, 1e-6)) * radius
-  along = np.where(over_y <= 0, straight_x + radius * math.pi / 2 + straight_y - np.abs(y), np.where(over_x <= 0, np.abs(x), straight_x + corner))
-  quarter = straight_x + radius * math.pi / 2 + straight_y
-  along /= 4 * quarter
+  # how far around, in the top right quarter: along the top, around the inside of the corner, then down the side
+  angle = np.arctan2(np.maximum(WIDTH - from_side, 0), np.maximum(WIDTH - from_top, 1e-6))
+  corner = width / 2 - WIDTH + 2 * WIDTH * angle / (math.pi / 2)
+  along = np.where(from_side >= WIDTH, np.abs(x), np.where(from_top >= WIDTH, width / 2 + from_top, corner))
+  along /= 2 * (width + height)
   right, top = x > 0, y < 0
   around = np.where(right, np.where(top, along, 0.5 - along), np.where(top, 1 - along, 0.5 + along))
   return coverage, (around * STEPS).astype(int) % STEPS
@@ -119,8 +115,8 @@ class ModelBorder:
     self._strips, self._size = [], (width, height)
     coverage, around = ring(width, height)
     # only the edges, so little has to be drawn
-    r = BORDER_RADIUS
-    for x0, y0, x1, y1 in ((0, 0, width, r), (0, height - r, width, height), (0, r, WIDTH, height - r), (width - WIDTH, r, width, height - r)):
+    w = WIDTH
+    for x0, y0, x1, y1 in ((0, 0, width, w), (0, height - w, width, height), (0, w, w, height - w), (width - w, w, width, height - w)):
       alpha = coverage[y0:y1, x0:x1]
       # each pixel is one number, with red in the lowest byte
       image = np.round(255 * alpha).astype(np.uint32) << 24

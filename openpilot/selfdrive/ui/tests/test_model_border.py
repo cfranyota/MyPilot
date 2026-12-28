@@ -6,7 +6,6 @@ import pytest
 from openpilot.selfdrive.ui.mici.onroad import model_border, model_renderer
 from openpilot.selfdrive.ui.mici.onroad.model_border import (
   BSM_ORANGE, BSM_PERIOD, STEPS, STOP_HOLD, WIDTH, ModelBorder, StopState, bsm_pulse, bsm_segment_weights, green_shimmer, red_swirl, ring)
-from openpilot.selfdrive.ui.mici.onroad.status_border import BORDER_RADIUS
 
 W, H = 536, 240
 FPS = 60
@@ -87,54 +86,18 @@ def test_no_flicker():
   assert not state.red
 
 
-def test_ring_is_a_line_around_the_edge():
+def test_ring_is_a_square_line_to_the_edge():
   coverage, around = ring(W, H)
-  assert coverage[0, W // 2] == coverage[H // 2, 0] == coverage[H - 1, W // 2] == coverage[H // 2, W - 1] == 1
-  assert coverage[0, 0] == coverage[H - 1, W - 1] == 0  # rounded corners
-  assert not coverage[WIDTH + 1:H - WIDTH - 1, W // 2].any() and not coverage[24:H - 24, WIDTH + 1:W - WIDTH - 1].any()
+  expected = np.ones((H, W))
+  expected[WIDTH:H - WIDTH, WIDTH:W - WIDTH] = 0
+  assert np.array_equal(coverage, expected)  # solid up to the edge and into the corners, so there's no gap
   # clockwise from the top middle, without jumps
-  path = [around[3, x] for x in range(W // 2, W - 24)] + [around[y, W - 4] for y in range(24, H - 24)]
-  path += [around[H - 4, x] for x in range(W - 25, 23, -1)] + [around[y, 3] for y in range(H - 25, 23, -1)] + [around[3, x] for x in range(24, W // 2)]
+  m = WIDTH // 2
+  path = [around[m, x] for x in range(W // 2, W - m)] + [around[y, W - 1 - m] for y in range(m, H - m)]
+  path += [around[H - 1 - m, x] for x in range(W - 1 - m, m - 1, -1)] + [around[y, m] for y in range(H - 1 - m, m - 1, -1)]
+  path += [around[m, x] for x in range(m, W // 2)]
   steps = np.diff(path)
-  assert path[0] < 2 and path[-1] > STEPS - 3 and steps.min() >= 0 and steps.max() < 15
-  assert np.abs(coverage - coverage[::-1, ::-1]).max() < 1e-9
-
-
-def screen_inside(width: int, height: int) -> np.ndarray:
-  """Distance inside the rounded outside of the 536x240 screen. Positive is on the glass."""
-  x, y = np.meshgrid(np.arange(width) + 0.5 - width / 2, np.arange(height) + 0.5 - height / 2)
-  straight_x, straight_y = width / 2 - BORDER_RADIUS, height / 2 - BORDER_RADIUS
-  over_x, over_y = np.abs(x) - straight_x, np.abs(y) - straight_y
-  return BORDER_RADIUS - np.hypot(np.maximum(over_x, 0), np.maximum(over_y, 0)) - np.minimum(np.maximum(over_x, over_y), 0)
-
-
-def test_ring_covers_the_rounded_screen_corners():
-  coverage, _ = ring(W, H)
-  inside = screen_inside(W, H)
-  # the outer band of the glass, including every corner arc, is painted
-  band = (inside > 0.5) & (inside < WIDTH - 0.5)
-  assert coverage[band].min() > 0.99
-  # corner tips sit outside the glass, and the strips still draw every covered pixel
-  assert coverage[0, 0] == coverage[0, W - 1] == coverage[H - 1, 0] == coverage[H - 1, W - 1] == 0
-  drawn = np.zeros((H, W), bool)
-  r = BORDER_RADIUS
-  for x0, y0, x1, y1 in ((0, 0, W, r), (0, H - r, W, H), (0, r, WIDTH, H - r), (W - WIDTH, r, W, H - r)):
-    drawn[y0:y1, x0:x1] = True
-  assert not ((coverage > 0.01) & ~drawn).any()
-  # each corner keeps the same thickness as the straight edges, with no pinch
-  corners = ((BORDER_RADIUS, BORDER_RADIUS, np.linspace(np.pi, 1.5 * np.pi, 9)),
-             (W - BORDER_RADIUS, BORDER_RADIUS, np.linspace(-0.5 * np.pi, 0, 9)),
-             (BORDER_RADIUS, H - BORDER_RADIUS, np.linspace(0.5 * np.pi, np.pi, 9)),
-             (W - BORDER_RADIUS, H - BORDER_RADIUS, np.linspace(0, 0.5 * np.pi, 9)))
-  for cx, cy, angles in corners:
-    for ang in angles:
-      samples = []
-      for rad in np.linspace(BORDER_RADIUS + 1, BORDER_RADIUS - WIDTH - 1, 80):
-        ix, iy = int(round(cx + rad * np.cos(ang) - 0.5)), int(round(cy + rad * np.sin(ang) - 0.5))
-        if 0 <= ix < W and 0 <= iy < H and coverage[iy, ix] >= 0.5:
-          samples.append(rad)
-      assert samples, (cx, cy, ang)
-      assert 7.0 <= samples[0] - samples[-1] <= 9.0
+  assert path[0] < 2 and path[-1] > STEPS - 3 and steps.min() >= 0 and steps.max() < 4
 
 
 @pytest.mark.parametrize("pattern", [green_shimmer, red_swirl])
@@ -210,8 +173,8 @@ def test_left_bsm_replaces_the_left_border(monkeypatch):
   assert right[3] > 200 and tuple(right[:3]) == model_border.BLUE
   assert top[3] > 200 and tuple(top[:3]) == model_border.BLUE
   # the top left corner stays with the left segment, then blends into the top
-  assert is_orange(screen[8, 8]) and screen[8, 8, 3] > 200
-  assert is_orange(screen[H - 9, 8]) and screen[H - 9, 8, 3] > 200
+  assert is_orange(screen[3, 3]) and screen[3, 3, 3] > 200
+  assert is_orange(screen[H - 4, 3]) and screen[H - 4, 3, 3] > 200
   blend = screen[2, 60]
   assert blend[3] > 200 and not np.array_equal(blend[:3], model_border.BLUE) and not is_orange(blend)
 
@@ -219,7 +182,7 @@ def test_left_bsm_replaces_the_left_border(monkeypatch):
 def test_right_and_both_bsm_replace_those_sides(monkeypatch):
   right_only = screen_from_border(monkeypatch, green=0.0, blue=1.0, planning_stop=False, v_ego=12.0, hidden=0.0, right_bsm=1.0)
   assert is_orange(right_only[H // 2, W - 3]) and tuple(right_only[H // 2, 2][:3]) == model_border.BLUE
-  assert is_orange(right_only[8, W - 9]) and is_orange(right_only[H - 9, W - 9])
+  assert is_orange(right_only[3, W - 4]) and is_orange(right_only[H - 4, W - 4])
   both = screen_from_border(monkeypatch, green=0.0, blue=1.0, planning_stop=False, v_ego=12.0, hidden=0.0, left_bsm=1.0, right_bsm=1.0)
   assert is_orange(both[H // 2, 2]) and is_orange(both[H // 2, W - 3])
   assert tuple(both[2, W // 2][:3]) == model_border.BLUE
@@ -228,8 +191,8 @@ def test_right_and_both_bsm_replace_those_sides(monkeypatch):
 def test_bsm_still_pulses_when_the_model_border_is_off(monkeypatch):
   screen = screen_from_border(monkeypatch, green=0.0, blue=0.0, planning_stop=False, v_ego=12.0, hidden=0.0, left_bsm=1.0)
   assert screen[H // 2, 2, 3] > 80 and is_orange(screen[H // 2, 2])
-  assert screen[8, 8, 3] > 80 and is_orange(screen[8, 8])
-  assert screen[H - 9, 8, 3] > 80 and is_orange(screen[H - 9, 8])
+  assert screen[3, 3, 3] > 80 and is_orange(screen[3, 3])
+  assert screen[H - 4, 3, 3] > 80 and is_orange(screen[H - 4, 3])
   assert screen[H // 2, W - 3, 3] == 0 and screen[2, W // 2, 3] == 0
   hidden = screen_from_border(monkeypatch, green=1.0, blue=0.0, planning_stop=False, v_ego=12.0, hidden=1.0, left_bsm=1.0)
   assert not hidden[..., 3].any()
