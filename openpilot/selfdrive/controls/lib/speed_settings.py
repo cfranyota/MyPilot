@@ -33,14 +33,7 @@ class SpeedSettings(LiveSettings):
   def read_params(self):
     self.profile = self._get_int("AccelProfile", ECO, SPORT)
     self.faster_takeoff = self._params.get_bool("FasterTakeoff")
-    self.traffic = self._params.get_bool("TrafficMode") and self._params.get_bool("TrafficModeActive")
-
-
-def next_personality(personality: int, traffic: bool, traffic_allowed: bool) -> tuple[int, bool]:
-  """The distance button goes from relaxed to aggressive, then to traffic if it's on. Traffic is aggressive with a smaller gap."""
-  if traffic_allowed and not traffic and personality == 0:
-    return 0, True
-  return (personality - 1) % 3, False
+    self.traffic = self._params.get_bool("TrafficMode")
 
 
 def get_max_accel(profile: int, v_ego: float) -> float:

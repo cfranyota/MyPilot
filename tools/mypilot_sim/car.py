@@ -105,7 +105,7 @@ def send_car(pm, drive: Drive):
   state.enabled = state.active = drive.engaged
   state.engageable = True
   state.state = 'enabled' if drive.engaged else 'disabled'
-  traffic = PARAMS.get_bool('TrafficMode') and PARAMS.get_bool('TrafficModeActive')
+  traffic = PARAMS.get_bool('TrafficMode')
   state.personality = PARAMS.get('LongitudinalPersonality', return_default=True)
   if AUTO_LANE_CHANGE and 30 <= t < 32:
     drive.alert = ('Changing Lanes Left Soon', '', Status.normal, 'small', 'laneChangeSoonLeft/warning')

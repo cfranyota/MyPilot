@@ -7,12 +7,12 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib.speed_settings import ECO, SPORT, STANDARD, SpeedSettings, Takeoff, TrafficGap, get_max_accel, next_personality
+from openpilot.selfdrive.controls.lib.speed_settings import ECO, SPORT, STANDARD, SpeedSettings, Takeoff, TrafficGap, get_max_accel
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 from openpilot.selfdrive.test.longitudinal_maneuvers.test_longitudinal import create_adv_maneuvers, create_maneuvers
 
-QUICKEST = {'AccelProfile': SPORT, 'FasterTakeoff': True, 'TrafficMode': True, 'TrafficModeActive': True}
+QUICKEST = {'AccelProfile': SPORT, 'FasterTakeoff': True, 'TrafficMode': True}
 AGGRESSIVE, NORMAL, RELAXED = range(3)
 
 
@@ -67,24 +67,17 @@ def when(drive, mph):
 def test_defaults_and_bad_values():
   settings = SpeedSettings()
   assert (settings.profile, settings.faster_takeoff, settings.traffic) == (STANDARD, False, False)
-  use(AccelProfile=9, TrafficModeActive=True)
+  use(AccelProfile=9, TrafficMode=True)
   settings.read_params()
-  assert settings.profile == SPORT and not settings.traffic  # traffic mode itself is off
-  use(TrafficMode=True)
-  settings.read_params()
-  assert settings.traffic
+  assert settings.profile == SPORT and settings.traffic
 
 
-def test_distance_button():
-  def presses(allowed, state=(RELAXED, False)):
-    return [state := next_personality(*state, allowed) for _ in range(4)]
-  assert presses(False) == [(NORMAL, False), (AGGRESSIVE, False), (RELAXED, False), (NORMAL, False)]
-  assert presses(True) == [(NORMAL, False), (AGGRESSIVE, False), (AGGRESSIVE, True), (RELAXED, False)]
+QUICKEST_MANEUVERS = [m for p in (AGGRESSIVE, NORMAL, RELAXED) for m in create_maneuvers({'force_decel': False, 'personality': p}) +
+                                                                        create_adv_maneuvers({'personality': p})]
+QUICKEST_MANEUVERS += create_maneuvers({'force_decel': True, 'personality': AGGRESSIVE})
 
 
-@pytest.mark.parametrize("maneuver", create_maneuvers({'force_decel': False, 'personality': AGGRESSIVE}) +
-                                     create_maneuvers({'force_decel': True, 'personality': AGGRESSIVE}) +
-                                     create_adv_maneuvers({'personality': AGGRESSIVE}), ids=lambda m: m.title + m.force_decel * ' force decel')
+@pytest.mark.parametrize("maneuver", QUICKEST_MANEUVERS, ids=lambda m: f"{m.title} {m.personality}" + m.force_decel * ' force decel')
 def test_quickest_settings_never_crash(maneuver):
   use(**QUICKEST)
   assert maneuver.evaluate()[0]
@@ -96,13 +89,14 @@ def test_eco_never_crashes(maneuver):
   assert maneuver.evaluate()[0]
 
 
+@pytest.mark.parametrize("personality, t_follow", [(AGGRESSIVE, 1.25), (NORMAL, 1.45), (RELAXED, 1.45)])
 @pytest.mark.parametrize("mph", [10, 20, 45])
-def test_traffic_gap(mph):
-  aggressive = follow(mph, personality=AGGRESSIVE)
-  use(TrafficMode=True, TrafficModeActive=True)
-  traffic = follow(mph, personality=AGGRESSIVE)
-  closer = aggressive.gap[-1] - traffic.gap[-1]
-  assert closer == pytest.approx(0.25 * mph * CV.MPH_TO_MS if mph < 25 else 0.0, abs=0.3)
+def test_traffic_gap(mph, personality, t_follow):
+  off = follow(mph, personality=personality)
+  use(TrafficMode=True)
+  traffic = follow(mph, personality=personality)
+  closer = off.gap[-1] - traffic.gap[-1]
+  assert closer == pytest.approx((t_follow - 1.0) * mph * CV.MPH_TO_MS if mph < 25 else 0.0, abs=0.3)
   assert traffic.a.min() > -1.0
 
 
@@ -165,10 +159,3 @@ def test_takeoff_conditions():
   assert boost(a_model=3.0) == pytest.approx(0.5)
   for wrong in ({'enabled': False}, {'lead': False}, {'v_lead': 0.8}, {'stopped_behind': False}, {'a_model': -0.2}, {'model_stop': True}, {'moving': 9.0}):
     assert boost(**wrong) == 0.0, wrong
-
-
-@pytest.mark.parametrize("personality,mph", [(AGGRESSIVE, 15), (NORMAL, 15), (RELAXED, 15)])
-def test_turned_on_but_not_picked_changes_nothing(personality, mph):
-  before = follow(mph, personality=personality)
-  use(TrafficMode=True)
-  np.testing.assert_array_equal(before.v, follow(mph, personality=personality).v)

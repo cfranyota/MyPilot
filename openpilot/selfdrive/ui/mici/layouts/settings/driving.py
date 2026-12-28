@@ -2,7 +2,7 @@ from opendbc.car.toyota.values import ToyotaFlags
 from openpilot.cereal import log
 
 from openpilot.selfdrive.controls.lib.speed_settings import ACCEL_PROFILES
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigMultiToggle
+from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
 from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
@@ -12,50 +12,19 @@ from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import In
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
 
-class PersonalityToggle(BigMultiParamToggle):
-  """openpilot's personalities, and Traffic when Traffic Mode is on"""
-  def __init__(self, **kwargs):
-    self._traffic = ui_state.params.get_bool("TrafficMode")
-    super().__init__("Driving personality", "LongitudinalPersonality", self._get_options(), **kwargs)
-
-  def _get_options(self) -> list[str]:
-    return ["Aggressive", "Standard", "Relaxed"] + ["Traffic"] * self._traffic
-
-  def show(self, personality: int, traffic: bool):
-    self.set_value("Traffic" if traffic and self._traffic else self._options[personality])
-
-  def allow_traffic(self, allowed: bool):
-    self._params.put_bool("TrafficMode", allowed, block=True)
-    if not allowed:
-      self._params.put_bool("TrafficModeActive", False, block=True)
-    self._load_value()
-
-  def _load_value(self):
-    self._traffic = self._params.get_bool("TrafficMode")
-    self._options = self._get_options()
-    self.show(min(self._params.get(self._param, return_default=True) or 0, 2), self._params.get_bool("TrafficModeActive"))
-
-  def _handle_mouse_release(self, mouse_pos):
-    # Traffic isn't one of openpilot's personalities, so it's saved as Aggressive and a second setting
-    BigMultiToggle._handle_mouse_release(self, mouse_pos)
-    traffic = self.value == "Traffic"
-    self._params.put_bool("TrafficModeActive", traffic)
-    self._params.put(self._param, 0 if traffic else self._options.index(self.value))
-
-
 class DrivingLayoutMici(CardPanel):
   def __init__(self):
     super().__init__()
 
-    self._traffic = False
-    self._personality_toggle = PersonalityToggle(description="Standard is recommended.\n" +
-                                                             "Aggressive follows closer, with firmer gas and braking.\n" +
-                                                             "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
-                                                             "Use the steering wheel distance button on supported cars.")
-    self._traffic_mode = BigParamControl("Traffic Mode", "TrafficMode", toggle_callback=self._personality_toggle.allow_traffic,
-                                         description="Adds Traffic to the driving personalities and the distance button.\n" +
+    self._personality_toggle = BigMultiParamToggle("Driving personality", "LongitudinalPersonality", ["Aggressive", "Standard", "Relaxed"],
+                                                   description="Standard is recommended.\n" +
+                                                               "Aggressive follows closer, with firmer gas and braking.\n" +
+                                                               "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
+                                                               "Use the steering wheel distance button on supported cars.")
+    self._traffic_mode = BigParamControl("Traffic Mode", "TrafficMode",
+                                         description="Follows closer in slow traffic, with any driving personality.\n" +
                                                      "It leaves about 1 second to the car ahead below 25 mph (40 km/h),\n" +
-                                                     "and goes back to Aggressive by 40 mph (65 km/h).")
+                                                     "and goes back to your personality's distance by 40 mph (65 km/h).")
     self._accel_profile = BigMultiParamToggle("Acceleration", "AccelProfile", list(ACCEL_PROFILES),
                                               description="Standard is openpilot's normal acceleration.\n" +
                                                           "Eco speeds up gently, so give it gas yourself when you merge.\n" +
@@ -124,10 +93,9 @@ class DrivingLayoutMici(CardPanel):
 
     if ui_state.sm.updated["selfdriveState"]:
       personality = PERSONALITY_TO_INT[ui_state.sm["selfdriveState"].personality]
-      traffic = ui_state.sm["selfdriveStateSP"].trafficMode
-      if (personality, traffic) != (ui_state.personality, self._traffic) and ui_state.started:
-        self._personality_toggle.show(personality, traffic)
-      ui_state.personality, self._traffic = personality, traffic
+      if personality != ui_state.personality and ui_state.started:
+        self._personality_toggle.set_value(self._personality_toggle._options[personality])
+      ui_state.personality = personality
 
   def show_event(self):
     super().show_event()

@@ -553,7 +553,7 @@ class DrawnHud(Widget):
     draw_centered(self._driver, x, y + 122, self._on_cover(GREEN if watching else ORANGE if active else DIM))
 
     if ui_state.has_longitudinal_control:
-      lit = lerp_color(GRAY, theme().accent if sm['selfdriveStateSP'].trafficMode else GREEN, cruise)  # traffic mode is a shorter aggressive
+      lit = lerp_color(GRAY, theme().accent if sm['selfdriveStateSP'].trafficMode else GREEN, cruise)  # traffic mode follows closer at low speed
       for i, texture in enumerate(self._distance):
         draw_centered(texture, x, y + 154 + 12 * i, self._on_cover(lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6)))
 
