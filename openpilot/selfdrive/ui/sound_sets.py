@@ -1,22 +1,17 @@
 """Chime sets. Only routine sounds change: warnings and driver monitoring always sound like comma's, so you know them right away."""
-import os
 import wave
 
 import numpy as np
 
 from openpilot.cereal import log
 from openpilot.common.basedir import BASEDIR
-from openpilot.common.hardware import COMMA_HARDWARE
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 
 AudibleAlert = log.SelfdriveState.AudibleAlert
 
-SOUND_SETS = ("Stock", "Cabin")  # SoundSet is an index
+SOUND_SETS = ("Stock", "Gong")  # SoundSet is an index
 SOUNDS_DIR = BASEDIR + "/openpilot/selfdrive/assets/sounds_mypilot/"
-# your own engage, disengage, refuse or chime.wav, played instead of Cabin's: 48 kHz, 16 bit, mono.
-# Kept outside the project, so they're never uploaded and stay after updates
-MY_SOUNDS_DIR = "/data/mypilot_sounds/" if COMMA_HARDWARE else BASEDIR + "/tools/mypilot_sim/local/my_sounds/"
 MAX_SECONDS = 4
 
 CHIME = -3  # internal sound key, like soundd's
@@ -50,25 +45,12 @@ class SoundSet:
     new = self._comma
     if index:
       try:
-        new = {key: read_sound(f"{SOUNDS_DIR}cabin_{name}.wav", self._sample_rate) for key, name in SET_SOUNDS.items()}
-        new.update(self._read_mine())
+        new = {key: read_sound(f"{SOUNDS_DIR}gong_{name}.wav", self._sample_rate) for key, name in SET_SOUNDS.items()}
       except Exception:
         cloudlog.exception("failed to load sound set")
         new = self._comma
     self.index = index
     sounds.update(new)
-
-  def _read_mine(self) -> dict[int, np.ndarray]:
-    """Any that are missing or don't work stay Cabin's."""
-    mine = {}
-    for key, name in SET_SOUNDS.items():
-      path = f"{MY_SOUNDS_DIR}{name}.wav"
-      if os.path.isfile(path):
-        try:
-          mine[key] = read_sound(path, self._sample_rate)
-        except Exception:
-          cloudlog.exception(f"can't use {path}")
-    return mine
 
   def update(self, sounds: dict[int, np.ndarray], playing: bool) -> bool:
     """Changes to the set that was picked, and returns if it did."""

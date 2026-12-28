@@ -1,5 +1,3 @@
-import wave
-
 import numpy as np
 import pytest
 
@@ -14,11 +12,10 @@ COMMA = np.full(4800, 0.5, dtype=np.float32)
 
 
 @pytest.fixture
-def player(monkeypatch, tmp_path):
+def player(monkeypatch):
   def load_sounds(self):  # comma's own files aren't always downloaded
     self.loaded_sounds = dict.fromkeys(soundd.sound_list, COMMA)
   monkeypatch.setattr(soundd.Soundd, 'load_sounds', load_sounds)
-  monkeypatch.setattr(sound_sets, 'MY_SOUNDS_DIR', f"{tmp_path}/")
   with OpenpilotPrefix(shared_download_cache=True):
     yield soundd.Soundd()
 
@@ -30,10 +27,20 @@ def pick(player, index):
 
 def test_files():
   for sound in SET_SOUNDS.values():
-    data = read_sound(f"{SOUNDS_DIR}cabin_{sound}.wav", soundd.SAMPLE_RATE)
+    data = read_sound(f"{SOUNDS_DIR}gong_{sound}.wav", soundd.SAMPLE_RATE)
     assert 0.2 < len(data) / soundd.SAMPLE_RATE < 1.5
     assert 0.25 < np.abs(data).max() < 0.95
     assert abs(data[0]) < 0.01 and abs(data[-1]) < 0.01
+
+
+def test_small_speaker_can_play_them():
+  """The comma's speaker is weak in the low notes. An earlier set only had those, so nobody heard it"""
+  for sound in SET_SOUNDS.values():
+    data = read_sound(f"{SOUNDS_DIR}gong_{sound}.wav", soundd.SAMPLE_RATE)
+    spectrum = np.fft.rfft(data)
+    spectrum[np.fft.rfftfreq(len(data), 1 / soundd.SAMPLE_RATE) < 600] = 0
+    loudest = np.sqrt(np.convolve(np.fft.irfft(spectrum, len(data)) ** 2, np.ones(4800) / 4800, 'valid').max())
+    assert loudest > 0.12, sound
 
 
 def test_warnings_never_change(player):
@@ -51,29 +58,9 @@ def test_missing_files_use_commas(player, monkeypatch):
   assert all(sound is COMMA for sound in player.loaded_sounds.values())
 
 
-def write(path, samples, rate=48000):
-  with wave.open(str(path), 'wb') as f:
-    f.setnchannels(1)
-    f.setsampwidth(2)
-    f.setframerate(rate)
-    f.writeframes(np.full(samples, 3277, dtype=np.int16).tobytes())
-
-
-def test_my_sounds(player, tmp_path):
-  pick(player, 1)
-  cabin = dict(player.loaded_sounds)
-  write(tmp_path / 'engage.wav', 9600)
-  write(tmp_path / 'refuse.wav', 9600, rate=44100)
-  write(tmp_path / 'chime.wav', 48000 * 5)
-  (tmp_path / 'disengage.wav').write_bytes(b'not a sound')
-  pick(player, 0)
-  assert all(sound is COMMA for sound in player.loaded_sounds.values())
-  pick(player, 2)  # an old choice, now Cabin
-  assert player.sound_set.index == 1
-  assert len(player.loaded_sounds[AudibleAlert.engage]) == 9600 and player.loaded_sounds[AudibleAlert.engage].max() == pytest.approx(0.1, abs=1e-3)
-  for key in (AudibleAlert.disengage, AudibleAlert.refuse, CHIME):  # wrong ones are Cabin's
-    np.testing.assert_array_equal(player.loaded_sounds[key], cabin[key])
-  assert player.loaded_sounds[AudibleAlert.warningImmediateSystem] is COMMA
+def test_old_choice(player):  # there used to be a third set
+  assert pick(player, 2) and player.sound_set.index == 1
+  assert player.loaded_sounds[AudibleAlert.engage] is not COMMA
 
 
 def test_does_not_change_while_playing(player):

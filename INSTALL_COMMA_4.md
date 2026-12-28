@@ -156,22 +156,6 @@ Then turn the car on and stay in Park, with the parking brake on and your foot o
 
 Turn the car off, then use Way 1. If a dashboard warning stays on after going back, unplug the comma and have the car checked before driving.
 
-## Use your own sounds
-
-This is optional: Cabin already has engage and disengage sounds. Do it with the car off. Your own sound files stay on your Mac and your comma: they are never part of MyPilot on GitHub.
-
-On the Mac, in Terminal, from the MyPilot folder, with your own IP address:
-
-```bash
-ssh comma@192.168.1.50 'mkdir -p /data/mypilot_sounds'
-```
-
-```bash
-scp tools/mypilot_sim/local/my_sounds/*.wav comma@192.168.1.50:/data/mypilot_sounds/
-```
-
-Restart the comma, then open Menu > Alerts and pick "Cabin" on the Sounds card. Your sounds play instead of Cabin's. The files are `engage.wav`, `disengage.wav`, `refuse.wav` and `chime.wav`, each 48 kHz, 16 bit, mono and up to 4 seconds. Cabin's sound plays for any that are missing.
-
 ## After the checks
 
 **Go back with Way 1 before you drive.** Then send Claude your list, with photos of anything that failed or looked wrong. A first drive
