@@ -135,6 +135,7 @@ class UIState:
     self.personality_param: int = log.LongitudinalPersonality.standard
     self.is_body: bool | None = False
     self.CP: car.CarParams | None = None
+    self.CP_SP: custom.CarParamsSP | None = None
     self.light_sensor: float = -1.0
 
     self._params_thread: threading.Thread | None = None
@@ -277,7 +278,8 @@ class UIState:
         self.has_longitudinal_control = self.CP.openpilotLongitudinalControl
       CP_SP_bytes = self.params.get("CarParamsSPPersistent")
       if CP_SP_bytes is not None:
-        self.mads_limited = get_mads_limited_brands(self.CP, messaging.log_from_bytes(CP_SP_bytes, custom.CarParamsSP), self.params)
+        self.CP_SP = messaging.log_from_bytes(CP_SP_bytes, custom.CarParamsSP)
+        self.mads_limited = get_mads_limited_brands(self.CP, self.CP_SP, self.params)
 
     self.recording_audio = self.params.get_bool("RecordAudio") and self.started
     self.is_metric = self.params.get_bool("IsMetric")

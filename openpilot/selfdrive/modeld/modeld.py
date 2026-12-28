@@ -23,7 +23,7 @@ import threading
 import time
 import numpy as np
 import openpilot.cereal.messaging as messaging
-from openpilot.cereal import log
+from openpilot.cereal import log, custom
 from opendbc.car.structs import car
 from openpilot.cereal.messaging import PubMaster, SubMaster
 from openpilot.cereal.services import SERVICE_LIST
@@ -343,8 +343,10 @@ def main(demo=False):
 
   if demo:
     CP = get_demo_car_params()
+    CP_SP = None
   else:
     CP = messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
+    CP_SP = messaging.log_from_bytes(params.get("CarParamsSP", block=True), custom.CarParamsSP)
   cloudlog.info("modeld got CarParams: %s", CP.brand)
 
   # TODO this needs more thought, use .2s extra for now to estimate other delays
@@ -356,7 +358,7 @@ def main(demo=False):
   RELC = RoadEdgeLaneChangeController()
   lane_change_settings = LaneChangeSettings()
   lane_change_settings.start()
-  has_blind_spot_monitor = has_bsm(CP, None)
+  has_blind_spot_monitor = has_bsm(CP, CP_SP)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame

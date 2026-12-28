@@ -181,7 +181,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"QuietMode", {PERSISTENT, BOOL, "0"}},
     {"RoadEdgeLaneChangeEnabled", {PERSISTENT, BOOL, "0"}},
 
-    // read by sunnypilot's opendbc, no menu entries yet
+    // read by sunnypilot's opendbc
     {"HyundaiLongitudinalTuning", {PERSISTENT, INT, "0"}},
     {"SubaruStopAndGo", {PERSISTENT, BOOL, "0"}},
     {"SubaruStopAndGoManualParkingBrake", {PERSISTENT, BOOL, "0"}},
@@ -189,7 +189,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"TeslaMadsScreenButton", {PERSISTENT, INT, "0"}},
     {"TimeZone", {PERSISTENT, STRING}},  // a key of TIME_ZONES in common/local_time.py
     {"ToyotaEnforceStockLongitudinal", {PERSISTENT, BOOL, "0"}},
-    {"ToyotaEnhancedBsm", {PERSISTENT, BOOL, "0"}},
+    {"ToyotaEnhancedBsm", {PERSISTENT, BOOL, "0"}},  // Driving: BSM
     {"ToyotaStopAndGoHack", {PERSISTENT, BOOL, "0"}},
     {"ToyotaTSS2Smooth", {PERSISTENT, BOOL, "0"}},
 };

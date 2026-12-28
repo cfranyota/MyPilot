@@ -4,8 +4,11 @@ import unittest
 from opendbc.car import DT_CTRL, gen_empty_fingerprint, structs
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.toyota.values import CAR, ToyotaFlags
-from opendbc.sunnypilot.car.interfaces import setup_interfaces
-from opendbc.sunnypilot.car.toyota.values import TSS2_SMOOTH_KI, ToyotaFlagsSP
+from opendbc.sunnypilot.car.interfaces import has_bsm, setup_interfaces
+from opendbc.sunnypilot.car.toyota.enhanced_bsm import (
+  BSM_DEBUG_ENABLE_SPEED, LEFT_SIDE, POLL_RESPONSE_SID, RIGHT_SIDE, create_bsm_polling_status, create_set_bsm_debug_mode,
+)
+from opendbc.sunnypilot.car.toyota.values import TSS2_SMOOTH_KI, ToyotaFlagsSP, ToyotaSafetyFlagsSP
 
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 Ecu = structs.CarParams.Ecu
@@ -76,6 +79,43 @@ class TestToyotaOptions(unittest.TestCase):
   def test_smooth_needs_openpilot_longitudinal(self):
     CI = get_car(["ToyotaTSS2Smooth", "ToyotaEnforceStockLongitudinal"])
     self.assertFalse(CI.CP_SP.flags & ToyotaFlagsSP.TSS2_SMOOTH)
+
+  def test_prius_needs_enhanced_bsm(self):
+    # the 2022 Prius does not put the factory BSM message on the comma harness
+    CI = get_car()
+    self.assertFalse(CI.CP.flags & ToyotaFlags.HAS_BSM)
+    self.assertFalse(CI.CP_SP.flags & ToyotaFlagsSP.ENHANCED_BSM)
+    self.assertFalse(has_bsm(CI.CP, CI.CP_SP))
+
+    CI_bsm = get_car(["ToyotaEnhancedBsm"])
+    self.assertTrue(CI_bsm.CP_SP.flags & ToyotaFlagsSP.ENHANCED_BSM)
+    self.assertTrue(CI_bsm.CP_SP.safetyParam & ToyotaSafetyFlagsSP.ENHANCED_BSM)
+    self.assertTrue(has_bsm(CI_bsm.CP, CI_bsm.CP_SP))
+
+  def test_prius_enhanced_bsm_polls_and_reads_sensors(self):
+    CI = get_car(["ToyotaEnhancedBsm"])
+    CI.CS.out = structs.CarState(vEgo=BSM_DEBUG_ENABLE_SPEED + 1.)
+
+    sent = []
+    for frame in range(230):
+      sent.extend(CI.CC.enhanced_bsm.update(CI.CS, frame))
+
+    self.assertIn(create_set_bsm_debug_mode(LEFT_SIDE, True), sent)
+    self.assertIn(create_set_bsm_debug_mode(RIGHT_SIDE, True), sent)
+    self.assertIn(create_bsm_polling_status(LEFT_SIDE), sent)
+    self.assertIn(create_bsm_polling_status(RIGHT_SIDE), sent)
+
+    # DEBUG replies: side, length, service, did, then D1/D2 zone codes
+    left_busy = bytes([LEFT_SIDE, 5, POLL_RESPONSE_SID, 0x69, 0, 0, 48, 0])
+    right_clear = bytes([RIGHT_SIDE, 5, POLL_RESPONSE_SID, 0x69, 0, 0, 0, 0])
+    CS, _ = CI.update([(0, [(0x758, left_busy, 0), (0x758, right_clear, 0)])])
+    self.assertTrue(CS.leftBlindspot)
+    self.assertFalse(CS.rightBlindspot)
+
+    right_busy = bytes([RIGHT_SIDE, 5, POLL_RESPONSE_SID, 0x69, 0, 0, 52, 0])
+    CS, _ = CI.update([(1, [(0x758, right_busy, 0)])])
+    self.assertTrue(CS.leftBlindspot)  # held for 1 s so a flickering edge does not drop
+    self.assertTrue(CS.rightBlindspot)
 
   def test_prius_needs_no_stop_and_go_hack(self):
     # these cars stay engaged at a stop on their own, so there's no setting for it in the menus

@@ -46,7 +46,8 @@ class LookLayoutMici(CardPanel):
     self._toggles = [
       BigParamControl("Blind spot display", "BlindSpot",
                       description="Turn the lane next to you red when a car is in your blind spot.\n" +
-                                  "Needs a car with blind spot monitoring."),
+                                  "Needs a car with blind spot monitoring. On this Prius, turn on\n" +
+                                  "BSM under Driving first."),
       BigParamControl("Model border", "ModelBorder",
                       description="Green edge while openpilot drives, red when it plans to stop\n" +
                                   "for a light or sign. It can miss them, so keep watching."),
