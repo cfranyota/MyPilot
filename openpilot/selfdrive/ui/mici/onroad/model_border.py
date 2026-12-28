@@ -2,6 +2,7 @@
 Line around the driving screen that shows what the model is doing: a green shimmer while openpilot controls the
 gas and brakes, a red swirl while the model plans to stop with no car to stop behind, like at a light or stop sign,
 and blue while it only steers. With MADMAX on, it's always the red swirl.
+When a car is in a blind spot, that side of the line pulses orange, including the rounded corners.
 """
 import math
 
@@ -22,6 +23,8 @@ GREENS = ((6, 58, 34), (8, 135, 62), (95, 212, 45), (214, 255, 110))
 REDS = ((70, 8, 16), (190, 20, 30), (255, 52, 40), (255, 160, 90))
 BLUE = (41, 143, 240)
 STOPPED_LEVEL = 0.55  # of REDS, steady while the car waits
+BSM_ORANGE = np.array((255.0, 138.0, 30.0))
+BSM_PERIOD = 1.1  # s
 
 SHIMMER_SPEED, WAVE_SPEED = 0.16, 0.18  # laps per second
 SWIRL_SPEED = 0.85  # laps per second
@@ -34,6 +37,23 @@ def _ramp(colors, level: np.ndarray) -> np.ndarray:
 
 
 AROUND = np.arange(STEPS) / STEPS  # clockwise from the top middle
+
+
+def _smoothstep(edge0: float, edge1: float, x: np.ndarray) -> np.ndarray:
+  t = np.clip((x - edge0) / (edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+
+
+def bsm_segment_weights(around: np.ndarray = AROUND) -> tuple[np.ndarray, np.ndarray]:
+  """How much of the ring is the left or right BSM segment, including the rounded corners."""
+  # clockwise from the top middle: right side ~0.25, left side ~0.75
+  left = _smoothstep(0.58, 0.70, around) * (1 - _smoothstep(0.80, 0.92, around))
+  right = _smoothstep(0.08, 0.20, around) * (1 - _smoothstep(0.30, 0.42, around))
+  return left, right
+
+
+def bsm_pulse(now: float) -> float:
+  return 0.5 - 0.5 * math.cos(2 * math.pi * now / BSM_PERIOD)
 
 
 def green_shimmer(t: float) -> np.ndarray:
@@ -128,8 +148,10 @@ class ModelBorder:
       colors = (colors * status + red_swirl(now) * madmax) / (status + madmax)
     return colors
 
-  def render(self, rect: rl.Rectangle, green: float, blue: float, planning_stop: bool, v_ego: float, hidden: float, madmax: bool = False):
-    """hidden is how much a warning takes over the edge of the screen. madmax shows even while you drive."""
+  def render(self, rect: rl.Rectangle, green: float, blue: float, planning_stop: bool, v_ego: float, hidden: float, madmax: bool = False,
+             left_bsm: float = 0.0, right_bsm: float = 0.0):
+    """hidden is how much a warning takes over the edge of the screen. madmax shows even while you drive.
+    left_bsm and right_bsm replace that side of the line with a pulsing orange."""
     now = rl.get_time()
     was_red = self._stop.red
     self._stop.update(now, planning_stop and green > 0.5, v_ego)
@@ -140,14 +162,26 @@ class ModelBorder:
 
     madmax_weight = self._madmax.update(float(madmax))
     alpha = (min(green + blue, 1.0) * (1 - madmax_weight) + madmax_weight) * (1 - hidden)
-    if alpha < 1e-2:
+    left_bsm, right_bsm = left_bsm * (1 - hidden), right_bsm * (1 - hidden)
+    if alpha < 1e-2 and max(left_bsm, right_bsm) < 1e-2:
       return
     size = int(rect.width), int(rect.height)
     if size != self._size:
       self._build(*size)
-    colors = np.clip(np.round(self.colors(now, green, blue)), 0, 255).astype(np.uint32) @ np.array([1, 1 << 8, 1 << 16], np.uint32)
-    tint = rl.Color(255, 255, 255, round(255 * alpha))
+    colors = self.colors(now, green, blue) if alpha >= 1e-2 else np.zeros((STEPS, 3))
+    pulse = bsm_pulse(now)
+    orange = BSM_ORANGE * (0.62 + 0.38 * pulse)
+    left_w, right_w = bsm_segment_weights()
+    segment = np.maximum(left_w * left_bsm, right_w * right_bsm)
+    mixed = colors * (1 - segment)[:, None] + orange * segment[:, None]
+    packed = np.clip(np.round(mixed), 0, 255).astype(np.uint32) @ np.array([1, 1 << 8, 1 << 16], np.uint32)
+    # ModelBorder keeps its usual opacity. With it off, only the orange segment is drawn, and it still pulses.
+    ring_alpha = alpha if alpha >= 1e-2 else 0.0
+    bsm_alpha = (0.50 + 0.50 * pulse) if alpha < 1e-2 else 0.0
+    tint = rl.Color(255, 255, 255, 255)
     for x, y, pixels, around, coverage, image, texture in self._strips:
-      image.ravel()[pixels] = colors[around] | coverage  # ravel doesn't copy
+      pixel_alpha = np.maximum(ring_alpha, bsm_alpha * segment[around])
+      covered = np.round((coverage >> 24) * pixel_alpha).astype(np.uint32) << 24
+      image.ravel()[pixels] = packed[around] | covered  # ravel doesn't copy
       rl.update_texture(texture, image.view(np.uint8).reshape(*image.shape, 4))
       rl.draw_texture_ex(texture, rl.Vector2(round(rect.x) + x, round(rect.y) + y), 0.0, 1.0, tint)

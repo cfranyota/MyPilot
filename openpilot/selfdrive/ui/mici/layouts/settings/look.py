@@ -45,7 +45,8 @@ class LookLayoutMici(CardPanel):
                                              "Warnings stay orange and red in every theme.")
     self._toggles = [
       BigParamControl("Blind spot display", "BlindSpot",
-                      description="Turn the lane next to you red when a car is in your blind spot.\n" +
+                      description="Turn the lane next to you red and pulse that side of the\n" +
+                                  "screen orange when a car is in your blind spot.\n" +
                                   "Needs a car with blind spot monitoring. On this Prius, turn on\n" +
                                   "BSM under Driving first."),
       BigParamControl("Model border", "ModelBorder",

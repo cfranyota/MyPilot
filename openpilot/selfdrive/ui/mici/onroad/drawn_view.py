@@ -115,6 +115,8 @@ class DrawnRoad(ModelRenderer):
     super().__init__()
     self._car = gui_app.texture('icons_mypilot/car_rear.png', 120, 120)
     self._car_braking = gui_app.texture('icons_mypilot/car_braking.png', 120, 120)
+    self._car_blinker_left = gui_app.texture('icons_mypilot/car_blinker_left.png', 120, 120)
+    self._car_blinker_right = gui_app.texture('icons_mypilot/car_blinker_right.png', 120, 120)
     self._brake_glow = gui_app.texture('icons_mypilot/brake_glow.png', 120 * BRAKE_GLOW_SIZE, 120 * BRAKE_GLOW_SIZE)
     self._ghost = gui_app.texture('icons_mypilot/ghost_car.png', GHOST_SIZE[0] * GHOST_SCALE, GHOST_SIZE[1] * GHOST_SCALE)
     self._ripple = gui_app.texture('icons_mypilot/ripple.png', *RIPPLE_SIZE)
@@ -362,6 +364,13 @@ class DrawnRoad(ModelRenderer):
     if braking > 1e-2:
       self._draw_car(self._car_braking, REAR_DEPTH, 0.0, braking)
       self._draw_car(self._brake_glow, REAR_DEPTH, 0.0, braking, BRAKE_GLOW_SIZE)
+    # same blink timing as the old arrows, drawn over the brake overlay so the signaling lamp stays amber
+    if rl.get_time() % BLINK_PERIOD < BLINK_PERIOD * 0.6:
+      car_state = ui_state.sm['carState']
+      if car_state.leftBlinker:
+        self._draw_car(self._car_blinker_left, REAR_DEPTH, 0.0)
+      if car_state.rightBlinker:
+        self._draw_car(self._car_blinker_right, REAR_DEPTH, 0.0)
 
   def _is_braking(self) -> bool:
     """By your foot, held still, or slowing down more than letting off the gas would."""
@@ -590,15 +599,6 @@ class DrawnHud(Widget):
     speed = max(car_state.vEgoCluster or car_state.vEgo, 0.0) * (CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH)
     draw_text(self._font_semi, str(round(speed)), x, y + 28, 62 if speed < 99.5 else 52, WHITE)
     draw_text(self._font, tr("km/h") if ui_state.is_metric else tr("mph"), x, y + 60, 17, self._on_cover(GRAY))
-    # turn signals
-    if rl.get_time() % BLINK_PERIOD < BLINK_PERIOD * 0.6:
-      for on, side in ((car_state.leftBlinker, -1), (car_state.rightBlinker, 1)):
-        if on:
-          self._draw_blinker(x + side * 38, y + 60, side)
-
-  def _draw_blinker(self, x: float, y: float, side: int):
-    shape = [(11, 0), (1, -9), (1, -4), (-9, -4), (-9, 4), (1, 4), (1, 9)]
-    draw_polygon(self._rect, np.array([(x + side * px, y + py) for px, py in shape], dtype=np.float32), self._on_cover(GREEN))
 
   @staticmethod
   def _draw_dial(x: float, y: float, color: rl.Color, needle: bool):
@@ -675,8 +675,7 @@ class DrawnView(Widget):
 
   def render_top(self, rect: rl.Rectangle, cover: float, warning_border: float):
     """Drawn after alerts, cover is how much a serious one covers the rest. Warnings have their own border."""
-    if ui_state.model_border:
-      self._draw_border(rect, max(cover, warning_border))
+    self._draw_border(rect, max(cover, warning_border))
     self._hud.render_top(rect, cover)
 
   def _draw_border(self, rect: rl.Rectangle, hidden: float):
@@ -687,7 +686,10 @@ class DrawnView(Widget):
     else:  # the car's own cruise control has the gas and brakes
       pedals, steering = 0.0, steering + engaged
     madmax = ui_state.has_longitudinal_control and ui_state.sm['selfdriveStateSP'].trafficMode
-    self._border.render(rect, pedals, steering, self.road.planning_stop, ui_state.sm['carState'].vEgo, hidden, madmax)
+    left_bsm, right_bsm = (blind.x for blind in self.road._blind_filters)
+    if not ui_state.model_border:
+      pedals = steering = 0.0
+    self._border.render(rect, pedals, steering, self.road.planning_stop, ui_state.sm['carState'].vEgo, hidden, madmax, left_bsm, right_bsm)
 
   def _render(self, rect: rl.Rectangle):
     rl.draw_texture_ex(self._background, rl.Vector2(rect.x, rect.y), 0.0, 1.0, rl.WHITE)
