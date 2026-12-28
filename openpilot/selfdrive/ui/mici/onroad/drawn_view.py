@@ -56,6 +56,7 @@ CAMERA_DEPTH = REAR_DEPTH - (REAR_X + ROAD_SHIFT)
 CAR_WIDTH = 2.25  # m, with the mirrors and the margin of the picture
 CAR_BASE = 0.945  # where the tires touch the road in the picture
 BRAKE_GLOW_SIZE = 2  # of the picture of the car, with the same middle
+BRAKE_GLOW = 0.8  # how strong the light around the lamps is, up to 1
 ROAD_FADE = (0.62, 0.42)  # from the bottom, where the road is gone and where it's full
 PATH_START = (0.15, 0.38)  # from the bottom, where the path starts and where it's full, next to the picture of your car
 # the path's color by planned acceleration, stronger the more it speeds up or slows down
@@ -371,7 +372,7 @@ class DrawnRoad(ModelRenderer):
     braking = self._braking_filter.update(float(self._is_braking()))
     if braking > 1e-2:
       self._draw_car(self._car_braking, REAR_DEPTH, 0.0, braking)
-      self._draw_car(self._brake_glow, REAR_DEPTH, 0.0, braking, BRAKE_GLOW_SIZE)
+      self._draw_car(self._brake_glow, REAR_DEPTH, 0.0, braking * BRAKE_GLOW, BRAKE_GLOW_SIZE)
     # same blink timing as the old arrows, drawn over the brake overlay so the signaling lamp stays amber
     if rl.get_time() % BLINK_PERIOD < BLINK_PERIOD * 0.6:
       car_state = ui_state.sm['carState']
