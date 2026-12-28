@@ -6,6 +6,7 @@ from enum import Enum
 from openpilot.cereal import messaging, log, custom
 from opendbc.car.structs import car
 from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.common.local_time import get_time_zone
 from openpilot.common.params import Params
 from openpilot.common.realtime import drop_realtime
 from openpilot.common.swaglog import cloudlog
@@ -106,6 +107,7 @@ class UIState:
     self.always_offroad: bool = self.params.get_bool("OffroadMode")
     self.navigation_enabled: bool = self.params.get_bool("NavigationEnabled")
     self.nav_destination: dict | None = self.params.get("NavDestination")
+    self.time_zone = get_time_zone(self.params)
     self.chestnut_present: bool = False
     self.chestnut_compiled: bool = chestnut_compiled()
     self.chestnut_active: bool | None = None
@@ -274,6 +276,7 @@ class UIState:
     self.personality_param = self.params.get("LongitudinalPersonality", return_default=True)
     self.navigation_enabled = self.params.get_bool("NavigationEnabled")
     self.nav_destination = self.params.get("NavDestination")
+    self.time_zone = get_time_zone(self.params)
     self.chestnut_active = self.params.get("ChestnutActive")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
     self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items() if k.startswith("Offroad_Chestnut") and a["severity"] >= 0)

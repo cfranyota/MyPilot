@@ -210,7 +210,7 @@ def send_navigation(pm, drive: Drive, directions: bool):
   pm.send('navRoute', msg)
 
   msg, instruction = message('navInstruction')
-  instruction.maneuverModifier = 'right'
+  instruction.maneuverModifier, instruction.maneuverPrimaryText = 'right', 'Warm Springs Blvd'
   instruction.maneuverDistance = max(TURN - drive.distance, 0.0)
   instruction.timeRemaining = max(720 - drive.t * 4, 60)
   msg.valid = directions

@@ -56,6 +56,7 @@ if __name__ == "__main__":
     'HasAcceptedTerms': terms_version,
     'CompletedTrainingVersion': training_version,
     'BlindSpot': True,
+    'TimeZone': 'Pacific',
     'NavigationEnabled': True,
     'DriveHistory': sample_history(),
     'NavDestination': {'latitude': 37.5, 'longitude': -121.92},

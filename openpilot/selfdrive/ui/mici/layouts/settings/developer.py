@@ -31,7 +31,7 @@ class AlphaLongConfirmPage(ListPanel):
 class MapboxTokenButton(BigButton):
   """Your own token. It's never shown again after it's entered"""
   def __init__(self):
-    super().__init__("Mapbox token", "Not set", description="Use your own Mapbox account for routes, address search and the map, " +
+    super().__init__("Mapbox token", "Not set", description="Use your own Mapbox account for routes and address search, " +
                                                             "instead of comma's servers.")
     self._checked: tuple[str, str] | None = None  # a token and what Mapbox said about it
     self._token = ""
@@ -125,7 +125,7 @@ class DeveloperLayoutMici(ListPanel):
                                         description="Use alpha openpilot longitudinal control instead of stock ACC. This may disable Automatic Emergency " +
                                                     "Braking (AEB).")
     self._navigation_toggle = BigParamControl("Navigation (alpha)", "NavigationEnabled",
-                                              description="Turn-by-turn navigation with a route map.\n" +
+                                              description="Shows your next turn on the driving screen.\n" +
                                                               "Set a destination with the pin on the home screen, or from comma connect.")
     self._mapbox_btn = MapboxTokenButton()
     self._debug_mode_toggle = BigParamControl("UI debug mode", "ShowDebugInfo",

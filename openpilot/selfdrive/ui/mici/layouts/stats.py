@@ -101,7 +101,7 @@ class StatsLayout(Widget):
       return
 
     last = self._history['last']
-    days = last_days(self._history, local_day(self._history))
+    days = last_days(self._history, local_day(self._history, ui_state.time_zone))
     week = add_counts(*(counts for _, counts in days))
     self._draw_graph(rect.x, rect.y, last)
     self._draw_week(rect.x, rect.y, days, week)

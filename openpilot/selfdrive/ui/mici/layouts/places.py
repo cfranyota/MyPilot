@@ -221,7 +221,7 @@ class GoToPanel(PlacesPanel):
     if ui_state.is_offroad():
       return "Starts when you drive"
     sm = ui_state.sm
-    return "On the map" if sm.valid['navInstruction'] and sm.alive['navInstruction'] else "Finding a route"
+    return "On the way" if sm.valid['navInstruction'] and sm.alive['navInstruction'] else "Finding a route"
 
   def _refresh(self):
     # only when something changed, so a press isn't interrupted

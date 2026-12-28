@@ -4,9 +4,10 @@ Adds up each drive for the stats page: distance, time on openpilot, hard braking
 Only the last drive's speeds and a total per day are kept. No places, and none of it goes in the drive logs.
 """
 import time
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 
 import openpilot.cereal.messaging as messaging
+from openpilot.common.local_time import get_time_zone
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
@@ -35,9 +36,9 @@ def add_counts(*counts: dict) -> dict:
   return {key: round(sum(c.get(key, 0) for c in counts), 1) for key in COUNTS}
 
 
-def local_day(history: dict, now: datetime | None = None) -> date:
-  """The device's clock is UTC, so this uses the time zone from the last GPS position. It can be off by the hour of summer time."""
-  return ((now or datetime.now(UTC)) + timedelta(hours=history.get('utc_offset', 0))).date()
+def local_day(history: dict, zone: tzinfo | None = None, now: datetime | None = None) -> date:
+  """Without a time zone from the settings, a guess from the last GPS position. That can be off by the hour of summer time."""
+  return (now or datetime.now(UTC)).astimezone(zone or timezone(timedelta(hours=history.get('utc_offset', 0)))).date()
 
 
 def last_days(history: dict, today: date, count: int = 7) -> list[tuple[date, dict]]:
@@ -121,7 +122,7 @@ class Drive:
 def record_drive(sm: messaging.SubMaster, params: Params):
   """Returns when the car is turned off"""
   history = params.get(PARAM) or {}
-  drive, day = Drive(), None
+  drive, day, zone = Drive(), None, get_time_zone(params)
   rk = Ratekeeper(RATE, print_delay_threshold=None)
   next_save = time.monotonic() + SAVE_PERIOD
 
@@ -143,8 +144,8 @@ def record_drive(sm: messaging.SubMaster, params: Params):
       source = latest_gps_source(sm)
       if source is not None:
         history['utc_offset'] = round(sm[source].longitude / 15)
-      if day is None and system_time_valid() and (source is not None or 'utc_offset' in history):
-        day = local_day(history)  # a drive past midnight counts for the day it started
+      if day is None and system_time_valid() and (zone is not None or 'utc_offset' in history):
+        day = local_day(history, zone)  # a drive past midnight counts for the day it started
 
       if time.monotonic() > next_save:
         save()

@@ -174,6 +174,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SubaruStopAndGoManualParkingBrake", {PERSISTENT, BOOL, "0"}},
     {"TeslaCoopSteering", {PERSISTENT, BOOL, "0"}},
     {"TeslaMadsScreenButton", {PERSISTENT, INT, "0"}},
+    {"TimeZone", {PERSISTENT, STRING}},  // a key of TIME_ZONES in common/local_time.py
     {"ToyotaEnforceStockLongitudinal", {PERSISTENT, BOOL, "0"}},
     {"ToyotaEnhancedBsm", {PERSISTENT, BOOL, "0"}},
     {"ToyotaStopAndGoHack", {PERSISTENT, BOOL, "0"}},

@@ -1,5 +1,5 @@
 """
-The driving view: a map on the left, the road with your car and the car ahead in the middle,
+The driving view: the next turn on the left, the road with your car and the cars ahead in the middle,
 and power on the right. The road is drawn from what the model sees, from a camera above and behind the car.
 """
 import math
@@ -9,14 +9,13 @@ import raylib_nb as rl
 from openpilot.cereal import log
 from opendbc.car.structs import car
 from openpilot.common.constants import ACCELERATION_DUE_TO_GRAVITY, CV
+from openpilot.common.local_time import clock_text
 from openpilot.common.filter_simple import FirstOrderFilter
-from openpilot.selfdrive.navigation.helpers import latest_gps_source
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
-from openpilot.selfdrive.ui.mici.onroad.drawn_map import EGO_X, EGO_Y, HEIGHT as MAP_HEIGHT, WIDTH as MAP_WIDTH, DrawnMap
 from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
-from openpilot.selfdrive.ui.mici.theme import draw_background, draw_card, theme, with_alpha
+from openpilot.selfdrive.ui.mici.theme import draw_card, theme, with_alpha
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.ui.lib.application import FontWeight, gui_app
 from openpilot.system.ui.lib.multilang import tr
@@ -27,6 +26,7 @@ import itertools
 
 GearShifter = car.CarState.GearShifter
 MonitoringPolicy = log.DriverMonitoringState.MonitoringPolicy
+NetworkType = log.DeviceState.NetworkType
 
 WHITE = rl.Color(232, 233, 235, 255)
 GRAY = rl.Color(150, 152, 157, 255)
@@ -35,7 +35,9 @@ GREEN = rl.Color(52, 199, 60, 255)
 ORANGE = rl.Color(255, 138, 30, 255)
 RED = rl.Color(255, 40, 40, 255)
 
-# the camera behind the car
+GLOW = rl.Color(96, 205, 232, 255)
+
+# the camera behind the car. build_road.py makes the pictures for the same camera
 CENTER_X, HORIZON_Y = 267, 78
 CAMERA_HEIGHT = 4.8  # m
 FOCAL = 258.0  # pixels
@@ -44,18 +46,25 @@ ROAD_SHIFT = 4.0  # m, the road starts this far behind the windshield, just off 
 REAR_X = -2.6  # m, back of your car from the windshield
 CAMERA_DEPTH = REAR_DEPTH - (REAR_X + ROAD_SHIFT)
 CAR_WIDTH = 2.25  # m, with the mirrors and the margin of the picture
-MIN_CAR_SIZE = 28  # pixels, so a car far ahead is still easy to see
 CAR_BASE = 0.945  # where the tires touch the road in the picture
 ROAD_FADE = (0.62, 0.42)  # from the bottom, where the road is gone and where it's full
-PATH_START = 0.1  # from the bottom, behind the picture of your car
+PATH_START = 0.24  # from the bottom, behind the picture of your car
 SIDE_FADE = (0.13, 0.24)  # the same for the bottom of the lanes on the sides, to keep them off the text there
 # the path's color by planned acceleration, stronger the more it speeds up or slows down
 PATH_ACCELS = (-2.0, -1.2, -0.5, -0.15, 0.2, 1.0)  # m/s^2
 PATH_COLORS = tuple(rl.Color(*color) for color in (
-  (255, 36, 40, 165), (255, 110, 24, 145), (240, 200, 40, 115), (60, 205, 80, 75), (60, 205, 80, 75), (40, 220, 80, 135)))
+  (255, 36, 40, 205), (255, 110, 24, 195), (240, 200, 40, 180), (60, 205, 80, 170), (60, 205, 80, 170), (40, 220, 80, 195)))
 BRAKING_START, BRAKING_END = -0.8, -0.4  # m/s^2, the car doesn't report its brake lights
 BLINK_PERIOD = 0.7  # s
 MODEL_FREQ = 20  # Hz
+
+# the cars ahead, in a box. openpilot doesn't know what kind of vehicle it is, so it's always a car
+GHOST_SCALE = 22  # pixels per meter of the picture
+GHOST_SIZE, GHOST_BELOW = (5.2, 5.6), 0.7  # m, of the picture, and how much of it is below the road
+GHOST_WIDTH, GHOST_LENGTH, GHOST_HEIGHT = 1.06, 4.8, 1.62  # m, of the box, the width is to each side
+GHOST_MAX_DEPTH = 34.0  # m, not drawn smaller than this far away, so it's still easy to see
+RIPPLE_SIZE, RIPPLE_RADIUS = (184, 68), (86, 28)  # pixels, of the picture and the arcs in it
+RIPPLE_START, RIPPLE_END, RIPPLE_PERIOD, RIPPLES = (40, 11), (86, 28), 2.7, 3
 
 MAX_POWER, MAX_REGEN = 90.0, 45.0  # kW, the ends of the gauge
 ARC_RADIUS = 60
@@ -87,14 +96,15 @@ def draw_centered(texture: rl.Texture, x: float, y: float, color: rl.Color, size
 
 class DrawnRoad(ModelRenderer):
   """The model's road, flat and seen from above and behind the car."""
-  LINE_WIDTHS = (0.075, 0.085, 0.085, 0.075)
+  LINE_WIDTHS = (0.075, 0.15, 0.15, 0.075)
   ROAD_EDGE_WIDTH = 0.08
 
   def __init__(self):
     super().__init__()
     self._car = gui_app.texture('icons_mypilot/car_rear.png', 74, 74)
     self._car_braking = gui_app.texture('icons_mypilot/car_braking.png', 74, 74)
-    self._lead = gui_app.texture('icons_mypilot/car_lead.png', 74, 74)
+    self._ghost = gui_app.texture('icons_mypilot/ghost_car.png', GHOST_SIZE[0] * GHOST_SCALE, GHOST_SIZE[1] * GHOST_SCALE)
+    self._ripple = gui_app.texture('icons_mypilot/ripple.png', *RIPPLE_SIZE)
     self._glow = gui_app.texture('icons_mypilot/car_glow.png', 120, 120)
     self._blind_filters = [FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps) for _ in range(2)]
     self._blinker_filters = [FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps) for _ in range(2)]
@@ -169,8 +179,8 @@ class DrawnRoad(ModelRenderer):
         color = rl.Color(120, 122, 128, round(200 * float(np.clip(1 - std, 0, 1))))
         draw_polygon(self._rect, edge.projected_points + offset, gradient=self._fade(color, side=True))
 
-    on = theme().accent
-    colors = {UIStatus.ENGAGED: on, UIStatus.LAT_ONLY: on, UIStatus.LONG_ONLY: GRAY, UIStatus.OVERRIDE: WHITE, UIStatus.DISENGAGED: GRAY}
+    on = theme().accent  # with the ripples, while it controls the gas and brakes
+    colors = {UIStatus.ENGAGED: on, UIStatus.LAT_ONLY: WHITE, UIStatus.LONG_ONLY: on, UIStatus.OVERRIDE: WHITE, UIStatus.DISENGAGED: GRAY}
     own = self._status.color(colors)
     for i, line in enumerate(self._lane_lines):
       if line.projected_points.size:
@@ -223,11 +233,53 @@ class DrawnRoad(ModelRenderer):
     for lead in sorted(self._lead_bars, key=lambda lead: -lead.d_filter.x):
       if lead.fade_filter.x > 1e-2 and len(lane):
         x = lead.d_filter.x + ROAD_SHIFT
-        self._draw_car(self._lead, x + CAMERA_DEPTH, float(np.interp(x, lane[:, 0], lane[:, 1])) - lead.y_filter.x, min(lead.fade_filter.x * 1.25, 1.0))
+        self._draw_ghost(x + CAMERA_DEPTH, float(np.interp(x, lane[:, 0], lane[:, 1])) - lead.y_filter.x, min(lead.fade_filter.x * 1.25, 1.0))
+
+  def _draw_ghost(self, depth: float, y: float, alpha: float):
+    # where it touches the road, and everything else from there
+    ground = rl.Vector2(self._rect.x + CENTER_X + y * FOCAL / depth, self._rect.y + HORIZON_Y + CAMERA_HEIGHT * FOCAL / depth)
+    near = min(depth, GHOST_MAX_DEPTH)
+    scale = FOCAL / near
+    y *= near / depth
+
+    def face(x: float) -> list[rl.Vector2]:
+      zoom = FOCAL / (near + x)
+      left, right = (ground.x + (y + side * GHOST_WIDTH) * zoom - y * scale for side in (-1, 1))
+      top, bottom = (ground.y + (CAMERA_HEIGHT - height) * zoom - CAMERA_HEIGHT * scale for height in (GHOST_HEIGHT, 0))
+      return [rl.Vector2(left, top), rl.Vector2(right, top), rl.Vector2(right, bottom), rl.Vector2(left, bottom)]
+
+    def edges(starts: list[rl.Vector2], ends: list[rl.Vector2], strength: float):
+      for start, end in zip(starts, ends, strict=True):
+        rl.draw_line_ex(start, end, 3.5, with_alpha(GLOW, alpha * strength * 0.16))
+        rl.draw_line_ex(start, end, 1, with_alpha(GLOW, alpha * strength))
+
+    back, front = face(-0.15), face(GHOST_LENGTH)
+    edges(front, front[1:] + front[:1], 0.45)
+    size = scale / GHOST_SCALE
+    width, height = self._ghost.width * size, self._ghost.height * size
+    rl.draw_texture_pro(self._ghost, rl.Rectangle(0, 0, self._ghost.width, self._ghost.height),
+                        rl.Rectangle(ground.x - width / 2, ground.y - height + GHOST_BELOW * scale, width, height),
+                        rl.Vector2(0, 0), 0.0, rl.Color(255, 255, 255, round(225 * alpha)))
+    rl.draw_rectangle_rec(rl.Rectangle(back[0].x, back[0].y, back[1].x - back[0].x, back[2].y - back[0].y), with_alpha(GLOW, alpha * 0.07))
+    edges(back, front, 0.6)
+    edges(back, back[1:] + back[:1], 0.9)
+
+  def _draw_ripples(self, x: float, y: float):
+    """Move out from your car while openpilot controls the gas and brakes"""
+    on = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY)
+    if on < 1e-2:
+      return
+    for i in range(RIPPLES):
+      progress = (rl.get_time() / RIPPLE_PERIOD + i / RIPPLES) % 1
+      width, height = (size * (start + (end - start) * progress) / radius
+                       for size, start, end, radius in zip(RIPPLE_SIZE, RIPPLE_START, RIPPLE_END, RIPPLE_RADIUS, strict=True))
+      alpha = on * min(progress / 0.15, 1) * (1 - progress) ** 0.7
+      rl.draw_texture_pro(self._ripple, rl.Rectangle(0, 0, self._ripple.width, self._ripple.height), rl.Rectangle(x, y, width, height),
+                          rl.Vector2(width / 2, height / 2), 0.0, with_alpha(rl.WHITE, alpha))
 
   def _draw_car(self, texture: rl.Texture, depth: float, y: float, alpha: float = 1.0):
     scale = FOCAL / depth
-    size = max(CAR_WIDTH * scale, MIN_CAR_SIZE)
+    size = CAR_WIDTH * scale
     draw_centered(texture, self._rect.x + CENTER_X + y * scale, self._rect.y + HORIZON_Y + CAMERA_HEIGHT * scale - size * (CAR_BASE - 0.5),
                   with_alpha(rl.WHITE, alpha), size)
 
@@ -236,6 +288,7 @@ class DrawnRoad(ModelRenderer):
     x, y = rect.x + CENTER_X, rect.y + HORIZON_Y + CAMERA_HEIGHT * FOCAL / REAR_DEPTH
     rl.draw_texture_pro(self._glow, rl.Rectangle(0, 0, self._glow.width, self._glow.height), rl.Rectangle(x - 112, y - 104, 224, 110),
                         rl.Vector2(0, 0), 0.0, rl.Color(255, 255, 255, 205))
+    self._draw_ripples(x, rect.y + 196)
     self._draw_car(self._car, REAR_DEPTH, 0.0)
     braking = self._braking_filter.update(float(self._is_braking()))
     if braking > 1e-2:
@@ -249,78 +302,65 @@ class DrawnRoad(ModelRenderer):
     return self._braking or car_state.brakePressed or car_state.brakeHoldActive or held
 
 
-class MapPanel(Widget):
+class TurnCard(Widget):
+  """The next turn, while there are directions"""
+  BOX = rl.Rectangle(7, 190, 156, 66)  # runs off the bottom
+  TEXT_X, STREET_WIDTH = 44, 112
+
   def __init__(self):
     super().__init__()
-    self._map = DrawnMap()
-    self._texture: rl.Texture | None = None
-    self._frame_time = 0.0
-    self._labels: list[tuple[str, float, float]] = []
     self._font = gui_app.font(FontWeight.MEDIUM)
-    self._font_bold = gui_app.font(FontWeight.SEMI_BOLD)
-    self._alpha_filter = FirstOrderFilter(0.0, 0.3, 1 / gui_app.target_fps)
-    self._bearing = 0.0
-    self._route = np.empty((0, 2))
-    # the map fades out towards the road, the top and the bottom
-    fade_x = np.interp(np.arange(MAP_WIDTH), [0, 112, MAP_WIDTH - 22], [1.0, 1.0, 0.0])
-    fade_y = np.interp(np.arange(MAP_HEIGHT), [0, 34, 62, 196, 212, MAP_HEIGHT], [0.0, 0.12, 1.0, 1.0, 0.25, 0.25])
-    self._fade = np.outer(fade_y, fade_x)
+    self._font_bold = gui_app.font(FontWeight.BOLD)
+    self._street = ("", "")  # as sent, and shortened to fit
 
-  @property
-  def routing(self) -> bool:
-    return ui_state.sm.valid['navInstruction'] and ui_state.sm.alive['navInstruction']
-
-  def _update_state(self):
-    sm = ui_state.sm
-    if sm.updated['navRoute']:
-      self._route = np.array([(c.longitude, c.latitude) for c in sm['navRoute'].coordinates], dtype=np.float64).reshape((-1, 2))
-    source = latest_gps_source(sm)
-    if source is not None:
-      gps = sm[source]
-      if gps.speed > 1.5 or self._frame_time == 0.0:  # the direction is noise while stopped
-        self._bearing = gps.bearingDeg
-      self._map.update(gps.longitude, gps.latitude, self._bearing, self._route if self.routing else np.empty((0, 2)))
-
-    frame = self._map.frame
-    if frame is not None and frame[2] != self._frame_time:
-      levels, self._labels, self._frame_time = frame
-      if self._texture is None:
-        self._texture = rl.load_texture_from_image(rl.gen_image_color(MAP_WIDTH, MAP_HEIGHT, rl.BLANK))
-      blue = theme().accent
-      road, route = levels[..., 0] / 255, levels[..., 1] / 255
-      gray = 52 + 120 * road
-      pixels = np.empty((MAP_HEIGHT, MAP_WIDTH, 4), dtype=np.uint8)
-      for i, channel in enumerate((blue.r, blue.g, blue.b)):
-        pixels[..., i] = gray * (1 - route) + channel * 0.85 * route
-      pixels[..., 3] = 255 * self._fade * np.maximum(np.minimum(road * 2.6, 1), route)
-      rl.update_texture(self._texture, pixels.reshape(-1, 4))
-    self._alpha_filter.update(float(source is not None and self._map.frame is not None))
+  def _short_street(self, name: str) -> str:
+    if name != self._street[0]:
+      short = name
+      while len(short) > 1 and measure_text_cached(self._font, short, 15).x > self.STREET_WIDTH:
+        short = short.removesuffix('…')[:-1].rstrip() + '…'
+      self._street = (name, short)
+    return self._street[1]
 
   def _render(self, rect: rl.Rectangle):
-    alpha = self._alpha_filter.x
-    if self._texture is not None and alpha > 1e-2:
-      rl.draw_texture_ex(self._texture, rl.Vector2(rect.x, rect.y), 0.0, 1.0, with_alpha(rl.WHITE, alpha))
-      for name, x, y in self._labels:
-        draw_text(self._font, name, rect.x + x, rect.y + y, 14, with_alpha(GRAY, alpha))
-      # your car: an arrow with a darker side
-      x, y = rect.x + EGO_X, rect.y + EGO_Y
-      for side, color in ((-1, rl.Color(236, 62, 58, 255)), (1, rl.Color(176, 30, 32, 255))):
-        draw_polygon(rect, np.array([(x, y - 13), (x + side * 11, y + 9), (x, y + 4)], dtype=np.float32), with_alpha(color, alpha))
-    if self.routing:
-      self._draw_next_turn(rect)
+    sm = ui_state.sm
+    if not (sm.valid['navInstruction'] and sm.alive['navInstruction']):
+      return
+    instruction = sm['navInstruction']
+    box = rl.Rectangle(rect.x + self.BOX.x, rect.y + self.BOX.y, self.BOX.width, self.BOX.height)
+    draw_card(box, rl.Color(38, 48, 59, 235), 9)
+    rl.draw_rectangle_rounded_lines_ex(box, 2 * 9 / box.height, 8, 1, rl.Color(255, 255, 255, 45))
 
-  def _draw_next_turn(self, rect: rl.Rectangle):
-    instruction = ui_state.sm['navInstruction']
-    x, y = rect.x + 26, rect.y + 222
+    x, y = rect.x + 26, rect.y + 214
     side = -1 if 'left' in instruction.maneuverModifier else 1 if 'right' in instruction.maneuverModifier else 0
-    points = [(-6 * side, 9), (-6 * side, -3), (6 * side, -3)] if side else [(0, 9), (0, -8)]
-    head = [(1 * side, -9), (8 * side, -3), (1 * side, 3)] if side else [(-6, -3), (0, -10), (6, -3)]
+    points = [(-6 * side, 12), (-6 * side, -4), (7 * side, -4)] if side else [(0, 12), (0, -11)]
+    head = [(2 * side, -11), (9 * side, -4), (2 * side, 3)] if side else [(-7, -4), (0, -11), (7, -4)]
     for line in (points, head):
       for a, b in itertools.pairwise(line):
         rl.draw_line_ex(rl.Vector2(x + a[0], y + a[1]), rl.Vector2(x + b[0], y + b[1]), 4, theme().accent)
+
+    text_x, right = rect.x + self.TEXT_X, box.x + box.width - 8
     minutes = max(1, round(max(0, instruction.timeRemaining) / 60))
-    draw_text(self._font_bold, format_distance(max(0, instruction.maneuverDistance)), x + 16, y, 19, WHITE, 0.0)
-    draw_text(self._font, f'{minutes} min', x + 84, y, 16, GRAY, 0.0)
+    draw_text(self._font_bold, format_distance(max(0, instruction.maneuverDistance)), text_x, rect.y + 207, 21, WHITE, 0.0)
+    draw_text(self._font, f'{minutes} min' if minutes < 100 else f'{minutes / 60:.0f} h', right, rect.y + 207, 15, GRAY, 1.0)
+    draw_text(self._font, self._short_street(instruction.maneuverPrimaryText), text_x, rect.y + 228, 15, GRAY, 0.0)
+
+
+class TripMeter:
+  """How far you've gone since the car was turned on"""
+  def __init__(self):
+    self.meters = 0.0
+    self._started_time = 0.0
+    self._last_time = 0
+
+  def update(self):
+    if ui_state.started_time != self._started_time:
+      self._started_time, self._last_time, self.meters = ui_state.started_time, 0, 0.0
+    if ui_state.received_since_started('carState'):
+      now = ui_state.sm.logMonoTime['carState']
+      if self._last_time:
+        # also counts while another screen was open
+        self.meters += max(ui_state.sm['carState'].vEgo, 0.0) * min(max(now - self._last_time, 0) * 1e-9, 60)
+      self._last_time = now
 
 
 class EffortBar(TorqueBar):
@@ -368,11 +408,16 @@ class DrawnHud(Widget):
     self._font_semi = gui_app.font(FontWeight.SEMI_BOLD)
     self._font_bold = gui_app.font(FontWeight.BOLD)
     self._wheel = gui_app.texture('icons_mypilot/wheel_solid.png', 34, 34)
-    self._driver = gui_app.texture('icons_mypilot/driver.png', 28, 28)
-    self._distance = [gui_app.texture(f'icons_mypilot/distance_{i}.png', 24, 8) for i in (1, 2, 3)]
+    self._driver = gui_app.texture('icons_mypilot/driver.png', 21, 21)
+    self._distance = [gui_app.texture(f'icons_mypilot/distance_{i}.png', 19, 6.4) for i in (1, 2, 3)]
+    self._gauge = gui_app.texture('icons_mypilot/gauge.png', 2 * (ARC_RADIUS + 6), 2 * (ARC_RADIUS + 6))
+    # by how strong the signal is
+    self._cell = [gui_app.texture(f'icons_mypilot/cell_{name}.png', 23, 16) for name in ('none', 'low', 'medium', 'high', 'full')]
+    self._wifi = [gui_app.texture(f'icons_mypilot/wifi_{name}.png', 23, 16) for name in ('none', 'low', 'medium', 'full', 'full')]
     self._status = StatusFade(0.1)
     self._power = PowerMeter()
-    self._confidence = ConfidenceBall(9)
+    self._trip = TripMeter()
+    self._confidence = ConfidenceBall(7)
     self._effort = EffortBar()
     self._cover = 0.0
 
@@ -382,11 +427,12 @@ class DrawnHud(Widget):
 
   def _update_state(self):
     self._power.update()
+    self._trip.update()
 
   def _render(self, rect: rl.Rectangle):
     x, y = rect.x, rect.y
     self._effort.render(rl.Rectangle(x + CENTER_X, y + 69, 0, 0))
-    self._draw_speed_limit(x + 206, y + 112)
+    self._draw_speed_limit(x + 176, y + 112)
     self._draw_power(x + 442, y + 112)
     self._draw_gear(x + 442, y + 222)
 
@@ -394,23 +440,39 @@ class DrawnHud(Widget):
     """The speed and the icons next to it, which stay put on top of a serious alert."""
     self._cover = cover
     self._draw_lights(rect.x, rect.y)
+    self._draw_corners(rect.x, rect.y)
     self._draw_header(rect.x, rect.y)
 
   def _draw_lights(self, x: float, y: float):
     """Driver monitoring, following distance and confidence."""
-    self._confidence.render(rl.Rectangle(x + 122, y + 9, 22, 22))
+    self._confidence.render(rl.Rectangle(x + 136, y + 6, 20, 20))
     if self._cover > 1e-2:
-      rl.draw_circle_v(rl.Vector2(x + 133, y + 20), 9, with_alpha(WHITE, self._cover))
+      rl.draw_circle_v(rl.Vector2(x + 146, y + 16), 7, with_alpha(WHITE, self._cover))
     sm = ui_state.sm
     dm = sm['driverMonitoringState']
     active = sm.valid['driverMonitoringState'] and dm.activePolicy == MonitoringPolicy.vision
     watching = active and dm.visionPolicyState.awarenessPercent >= 95
-    draw_centered(self._driver, x + 38, y + 20, self._on_cover(GREEN if watching else ORANGE if active else DIM))
+    draw_centered(self._driver, x + 91, y + 16, self._on_cover(GREEN if watching else ORANGE if active else DIM))
     if ui_state.has_longitudinal_control:
       on = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY) + self._status.weight(UIStatus.OVERRIDE)
       lit = lerp_color(GRAY, GREEN, on)
       for i, texture in enumerate(self._distance):
-        draw_centered(texture, x + 86, y + 12 + 8 * i, self._on_cover(lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6)))
+        draw_centered(texture, x + 119, y + 9.5 + 6.4 * i, self._on_cover(lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6)))
+
+  def _draw_corners(self, x: float, y: float):
+    """The time on the left, distance and signal on the right."""
+    time_text, suffix = clock_text(ui_state.time_zone, hours_24=ui_state.is_metric)
+    if time_text:
+      draw_text(self._font_semi, time_text, x + 12, y + 16, 17, self._on_cover(WHITE), 0.0)
+      draw_text(self._font, suffix, x + 16 + measure_text_cached(self._font_semi, time_text, 17).x, y + 17, 13, self._on_cover(GRAY), 0.0)
+
+    distance = self._trip.meters * (0.001 if ui_state.is_metric else CV.METER_TO_MILE)
+    draw_text(self._font_semi, f'{distance:.1f}' if distance < 100 else f'{distance:.0f}', x + 474, y + 16, 16, self._on_cover(WHITE), 1.0)
+    draw_text(self._font, 'km' if ui_state.is_metric else 'mi', x + 478, y + 17, 14, self._on_cover(GRAY), 0.0)
+    device_state = ui_state.sm['deviceState']
+    if device_state.networkType not in (NetworkType.none, NetworkType.ethernet):
+      icons = self._wifi if device_state.networkType == NetworkType.wifi else self._cell
+      draw_centered(icons[min(device_state.networkStrength.raw, 4)], x + 513, y + 16, self._on_cover(rl.Color(255, 255, 255, 200)))
 
   def _draw_header(self, x: float, y: float):
     car_state = ui_state.sm['carState']
@@ -432,6 +494,8 @@ class DrawnHud(Widget):
       set_speed = round(car_state.vCruiseCluster * (1.0 if ui_state.is_metric else CV.KPH_TO_MPH))
       draw_text(self._font_semi, str(set_speed), x + 200, y + 51, 20, with_alpha(WHITE, cruise))
     draw_centered(self._wheel, x + 334, y + 23, self._on_cover(lerp_color(DIM, theme().accent, steering)), rotation=-car_state.steeringAngleDeg)
+    if steering > 1e-2:
+      draw_text(self._font_semi, tr("ACTIVE"), x + 334, y + 51, 13, self._on_cover(with_alpha(theme().accent, steering)))
 
   def _draw_blinker(self, x: float, y: float, side: int):
     shape = [(11, 0), (1, -9), (1, -4), (-9, -4), (-9, 4), (1, 4), (1, 9)]
@@ -452,6 +516,7 @@ class DrawnHud(Widget):
     limit = ui_state.sm['carStateSP'].speedLimit if ui_state.sm.valid['carStateSP'] else 0.0
     if limit <= 0:
       return
+    rl.draw_rectangle_gradient_v(int(x - 1), int(y + 16), 3, 40, rl.Color(150, 158, 166, 255), rl.Color(80, 88, 96, 120))
     if ui_state.is_metric:
       rl.draw_circle_v(rl.Vector2(x, y), 18, rl.Color(205, 32, 36, 255))
       rl.draw_circle_v(rl.Vector2(x, y), 14, rl.Color(225, 226, 228, 255))
@@ -477,13 +542,15 @@ class DrawnHud(Widget):
       for a, b in itertools.pairwise(points):
         rl.draw_line_ex(a, b, width, color)
 
-    arc(ARC_TOP, ARC_BOTTOM, ARC_RADIUS, 1.5, GRAY)
-    for power in (90, 60, 30, -30):
+    draw_centered(self._gauge, x, y, rl.WHITE)
+    for power in (90, 60, 30, 0, -30):
       position = point(self._power_angle(power), ARC_RADIUS + 13)
       draw_text(self._font, str(power), position.x, position.y, 14, GRAY)
     now = self._power.power.x
-    arc(ARC_ZERO, self._power_angle(now), ARC_RADIUS - 7, 10, ORANGE if now >= 0 else GREEN)
-    rl.draw_line_ex(point(ARC_ZERO, ARC_RADIUS - 13), point(ARC_ZERO, ARC_RADIUS + 1), 2, WHITE)
+    color, angle = ORANGE if now >= 0 else GREEN, self._power_angle(now)
+    for radius, width, strength in ((ARC_RADIUS - 7, 16, 0.18), (ARC_RADIUS - 7, 10, 1.0), (ARC_RADIUS + 1, 2, 1.0)):
+      arc(ARC_ZERO, angle, radius, width, with_alpha(color, strength))
+    rl.draw_line_ex(point(ARC_ZERO, ARC_RADIUS - 14), point(ARC_ZERO, ARC_RADIUS + 2), 2.5, WHITE)
     draw_text(self._font_semi, str(round(now)), x, y - 4, 34, WHITE)
     draw_text(self._font, "kW", x, y + 21, 15, GRAY)
 
@@ -500,7 +567,8 @@ class DrawnView(Widget):
   def __init__(self):
     super().__init__()
     self.road = DrawnRoad()
-    self._map = MapPanel()
+    self._background = gui_app.texture('icons_mypilot/road_night.png', 536, 240)
+    self._turn = TurnCard()
     self._hud = DrawnHud()
 
   def render_top(self, rect: rl.Rectangle, cover: float):
@@ -508,7 +576,7 @@ class DrawnView(Widget):
     self._hud.render_top(rect, cover)
 
   def _render(self, rect: rl.Rectangle):
-    draw_background(rect)
-    self._map.render(rect)
+    rl.draw_texture_ex(self._background, rl.Vector2(rect.x, rect.y), 0.0, 1.0, rl.WHITE)
     self.road.render(rect)
+    self._turn.render(rect)
     self._hud.render(rect)

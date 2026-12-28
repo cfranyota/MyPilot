@@ -3,6 +3,7 @@ import json
 import unittest
 from datetime import UTC, date, datetime
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
@@ -98,7 +99,8 @@ class TestDrive(unittest.TestCase):
 
   def test_days(self):
     evening = datetime(2026, 12, 27, 3, 0, tzinfo=UTC)
-    assert local_day({'utc_offset': -8}, evening) == DAY
+    assert local_day({'utc_offset': -8}, now=evening) == DAY
+    assert local_day({'utc_offset': 0}, ZoneInfo('America/Los_Angeles'), evening) == DAY
     days = last_days({'days': {'2026-12-20': {'drives': 1}, '2026-12-24': {'drives': 3}}}, DAY)
     assert [d['drives'] for _, d in days] == [1, 0, 0, 0, 3, 0, 0]
 
