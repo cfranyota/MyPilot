@@ -23,7 +23,7 @@ import threading
 import time
 import numpy as np
 import openpilot.cereal.messaging as messaging
-from openpilot.cereal import log, custom
+from openpilot.cereal import log
 from opendbc.car.structs import car
 from openpilot.cereal.messaging import PubMaster, SubMaster
 from openpilot.cereal.services import SERVICE_LIST
@@ -45,7 +45,6 @@ from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_driving_model_data, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, chestnut_compiled, modeld_pkl_path, load_oob, wait_for_chestnut
-from opendbc.sunnypilot.car.interfaces import has_bsm
 from openpilot.sunnypilot.selfdrive.controls.lib.relc import RoadEdgeLaneChangeController
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
@@ -322,7 +321,7 @@ def main(demo=False):
   pub_socks = ["modelV2", "drivingModelData", "cameraOdometry", "modelDataV2SP"] + (["chestnutGpuState"] if CHESTNUT else [])
   pm = PubMaster(pub_socks)
   sm = SubMaster(["deviceState", "carState", "narrowRoadCameraState", "extrinsicsCalibration", "driverMonitoringState",
-                  "carControl", "controlsState", "lateralDelay"])
+                  "carControl", "controlsState", "lateralDelay", "carStateSP"])
 
   publish_state = PublishState()
   params = Params()
@@ -343,10 +342,8 @@ def main(demo=False):
 
   if demo:
     CP = get_demo_car_params()
-    CP_SP = None
   else:
     CP = messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
-    CP_SP = messaging.log_from_bytes(params.get("CarParamsSP", block=True), custom.CarParamsSP)
   cloudlog.info("modeld got CarParams: %s", CP.brand)
 
   # TODO this needs more thought, use .2s extra for now to estimate other delays
@@ -358,7 +355,6 @@ def main(demo=False):
   RELC = RoadEdgeLaneChangeController()
   lane_change_settings = LaneChangeSettings()
   lane_change_settings.start()
-  has_blind_spot_monitor = has_bsm(CP, CP_SP)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -479,7 +475,8 @@ def main(demo=False):
       lane_change_prob = l_lane_change_prob + r_lane_change_prob
       left_edge, right_edge = RELC.update_and_fill(modelv2_send.modelV2, mdv2sp_send.modelDataV2SP, v_ego)
       mdv2sp_send.valid = modelv2_send.valid
-      automatic = can_change_by_itself(lane_change_settings, has_blind_spot_monitor, sm['driverMonitoringState'],
+      blind_spots_ok = sm['carStateSP'].blindSpotMonitorActive and sm.all_checks(['carStateSP'])
+      automatic = can_change_by_itself(lane_change_settings, blind_spots_ok, sm['driverMonitoringState'],
                                        sm.all_alive(['driverMonitoringState', 'carState']) and sm.all_valid(['driverMonitoringState', 'carState']))
       DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, left_edge, right_edge,
                 min_speed=lane_change_settings.min_speed, one_per_signal=lane_change_settings.one_per_signal,

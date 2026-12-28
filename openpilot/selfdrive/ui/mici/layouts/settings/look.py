@@ -47,8 +47,7 @@ class LookLayoutMici(CardPanel):
       BigParamControl("Blind spot display", "BlindSpot",
                       description="Turn the lane next to you red and pulse that side of the\n" +
                                   "screen orange when a car is in your blind spot.\n" +
-                                  "Needs a car with blind spot monitoring. On this Prius, turn on\n" +
-                                  "BSM under Driving first."),
+                                  "Needs a car with blind spot monitoring."),
       BigParamControl("Model border", "ModelBorder",
                       description="Green edge while openpilot drives, red when it plans to stop\n" +
                                   "for a light or sign. It can miss them, so keep watching."),

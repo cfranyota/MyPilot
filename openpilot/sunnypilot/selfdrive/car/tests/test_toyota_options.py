@@ -81,7 +81,7 @@ class TestToyotaOptions(unittest.TestCase):
     self.assertFalse(CI.CP_SP.flags & ToyotaFlagsSP.TSS2_SMOOTH)
 
   def test_prius_needs_enhanced_bsm(self):
-    # the 2022 Prius does not put the factory BSM message on the comma harness
+    # without the factory message. real ones send it, but it never says there's a car, see selfdrive/car/blind_spots.py
     CI = get_car()
     self.assertFalse(CI.CP.flags & ToyotaFlags.HAS_BSM)
     self.assertFalse(CI.CP_SP.flags & ToyotaFlagsSP.ENHANCED_BSM)

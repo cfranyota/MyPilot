@@ -1,6 +1,6 @@
-from opendbc.sunnypilot.car.interfaces import has_bsm
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
+from openpilot.selfdrive.car.blind_spots import has_blind_spot_monitor
 from openpilot.selfdrive.controls.lib.lane_change_settings import LANE_CHANGE_SPEEDS
 from openpilot.selfdrive.ui.mici.widgets.button import BigMultiParamToggle, BigMultiToggle, BigParamControl
 from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel
@@ -73,7 +73,8 @@ class SteeringLayoutMici(CardPanel):
 
     self._auto_change = BigParamControl("Auto lane change", "AutoLaneChange",
                                         description="Your turn signal starts the lane change, with no nudge.\n" +
-                                                    "It waits for cars in your blind spot. It can't see fast cars far behind,\n" +
+                                                    "It waits while a car is in your blind spot, and only works while\n" +
+                                                    "the car's blind spot monitor is on. It can't see fast cars far behind,\n" +
                                                     "or tell if the next lane is for oncoming traffic. Always check first.")
     self._auto_change.set_enabled(self._has_blind_spot_monitor)
     self._auto_change.lock_reason = lambda: "Needs a car with blind spot monitoring. If yours has it, turn the car on once first."
@@ -110,7 +111,7 @@ class SteeringLayoutMici(CardPanel):
 
   @staticmethod
   def _has_blind_spot_monitor() -> bool:
-    return ui_state.CP is not None and has_bsm(ui_state.CP, ui_state.CP_SP)
+    return ui_state.CP is not None and has_blind_spot_monitor(ui_state.CP, ui_state.CP_SP)
 
   @staticmethod
   def _speed_options() -> list[str]:

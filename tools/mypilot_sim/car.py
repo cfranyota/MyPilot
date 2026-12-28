@@ -143,6 +143,7 @@ def send_car(pm, drive: Drive):
 
   msg, car_sp = message('carStateSP')
   car_sp.speedLimit = (60 if t < 45 else 45) * MPH
+  car_sp.blindSpotMonitorActive = True
   pm.send('carStateSP', msg)
 
   msg, output = message('carOutput')

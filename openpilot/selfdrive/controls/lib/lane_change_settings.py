@@ -28,6 +28,6 @@ def next_lanes(model) -> tuple[bool, bool]:
   return tuple(min(probs[a], probs[b]) > LANE_PROB and LANE_WIDTH[0] < lines[b].y[0] - lines[a].y[0] < LANE_WIDTH[1] for a, b in ((0, 1), (2, 3)))
 
 
-def can_change_by_itself(settings: LaneChangeSettings, has_blind_spot_monitor: bool, driver_monitoring, driver_monitoring_ok: bool) -> bool:
-  """Only with a blind spot monitor, while you're paying attention."""
-  return settings.automatic and has_blind_spot_monitor and driver_monitoring_ok and driver_monitoring.alertLevel == AlertLevel.none
+def can_change_by_itself(settings: LaneChangeSettings, blind_spots_ok: bool, driver_monitoring, driver_monitoring_ok: bool) -> bool:
+  """Only while the car's blind spot monitor is on and answering, and while you're paying attention."""
+  return settings.automatic and blind_spots_ok and driver_monitoring_ok and driver_monitoring.alertLevel == AlertLevel.none
