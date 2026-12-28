@@ -648,7 +648,6 @@ class SelfdriveD:
       traffic_mode = self.params.get_bool("TrafficModeActive")
       if traffic_mode != self._traffic_param:
         self.traffic_mode = self._traffic_param = traffic_mode
-      self.mads.read_params()
       time.sleep(0.1)
 
   def run(self):

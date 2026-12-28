@@ -5,7 +5,7 @@ from openpilot.selfdrive.controls.lib.lane_change_settings import LANE_CHANGE_SP
 from openpilot.selfdrive.ui.mici.widgets.button import BigMultiParamToggle, BigMultiToggle, BigParamControl
 from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.sunnypilot.mads.helpers import MADS_NO_ACC_MAIN_BUTTON, MadsSteeringModeOnBrake
+from openpilot.sunnypilot.mads.helpers import MadsSteeringModeOnBrake
 
 
 class BigValueParamToggle(BigMultiToggle):
@@ -35,8 +35,9 @@ class SteeringLayoutMici(CardPanel):
   def __init__(self):
     super().__init__()
     # the car's safety mode is set when the drive starts, so these only change offroad
-    self._mads = BigParamControl("Independent steering", "Mads",
-                                 description="Keep steering on by itself, separate from cruise control.\n" +
+    self._mads = BigParamControl("MADS", "Mads",
+                                 description="Steering that works separately from cruise control.\n" +
+                                             "It starts when you turn cruise main on.\n" +
                                              "Steering can stay on after you brake.\n" +
                                              "Turn this off for openpilot's standard behavior.\n" +
                                              "Changes only while the car is off.")
@@ -47,14 +48,6 @@ class SteeringLayoutMici(CardPanel):
                                                        "Turn off ends steering when you brake.\n" +
                                                        "Changes only while the car is off.")
     self._brake_mode.set_enabled(lambda: ui_state.is_offroad() and self._mads_on() and not self._limited())
-    self._main_cruise = BigParamControl("Steer with cruise main", "MadsMainCruiseAllowed",
-                                        description="Start steering when you press the cruise main button.\n" +
-                                                    "Without a lane keep button, your car may need this on.")
-    self._main_cruise.set_enabled(lambda: not ui_state.engaged and self._mads_on() and not self._no_main_button())
-    self._unified = BigParamControl("Steer with cruise set", "MadsUnifiedEngagementMode",
-                                    description="Setting cruise control also starts steering.\n" +
-                                                "Steering then stays on until you turn it off.")
-    self._unified.set_enabled(lambda: not ui_state.engaged and self._mads_on() and not self._limited())
 
     self._blinker_pause = BigParamControl("Pause with turn signal", "BlinkerPauseLateralControl",
                                           description="Pause steering while a turn signal is on at low speed.")
@@ -95,17 +88,14 @@ class SteeringLayoutMici(CardPanel):
     self._change_speed = BigMultiParamToggle("Lane change speed", "LaneChangeSpeed", self._speed_options(),
                                              description="The lowest speed for lane changes.\n20 mph is openpilot's normal setting.")
 
-    for toggle in (self._brake_mode, self._main_cruise, self._unified):
-      toggle.lock_reason = self._mads_lock_reason
+    self._brake_mode.lock_reason = self._mads_lock_reason
     for toggle in (self._blinker_speed, self._blinker_delay):
       toggle.lock_reason = lambda: "Turn on Pause with turn signal first."
 
-    self._toggles = (self._mads, self._main_cruise, self._unified, self._blinker_pause, self._centering, self._road_edge, self._auto_change, self._one_change)
+    self._toggles = (self._mads, self._blinker_pause, self._centering, self._road_edge, self._auto_change, self._one_change)
     self.add_cards([
       (self._mads, "wheel"),
       (self._brake_mode, "slowing"),
-      (self._main_cruise, "power"),
-      (self._unified, "speed"),
       (self._blinker_pause, "turn_left"),
       (self._blinker_speed, "speed"),
       (self._blinker_delay, "recent"),
@@ -136,16 +126,12 @@ class SteeringLayoutMici(CardPanel):
 
   def _mads_lock_reason(self) -> str:
     if not self._mads_on():
-      return "Turn on Independent steering first."
+      return "Turn on MADS first."
     return "Change this while the car is off." if ui_state.started else "Your car doesn't support changing this."
 
   @staticmethod
   def _limited() -> bool:
     return ui_state.mads_limited
-
-  @staticmethod
-  def _no_main_button() -> bool:
-    return ui_state.CP is not None and ui_state.CP.brand in MADS_NO_ACC_MAIN_BUTTON
 
   def show_event(self):
     super().show_event()
@@ -162,6 +148,3 @@ class SteeringLayoutMici(CardPanel):
     self._position.refresh()
     if self._limited():
       self._brake_mode.set_value(self._brake_mode._options[MadsSteeringModeOnBrake.DISENGAGE])
-      self._unified.set_checked(True)
-    if self._no_main_button():
-      self._main_cruise.set_checked(False)

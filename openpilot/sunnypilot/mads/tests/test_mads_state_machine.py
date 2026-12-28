@@ -42,6 +42,7 @@ class MockMADS:
 
 class TestMADSStateMachine(OpenpilotTestCase):
   def setup_method(self):
+    self.addCleanup(EVENTS_SP.__setitem__, 0, EVENTS_SP[0])  # make_event replaces it
     mocker = self._fixture("mocker")
     self.mads = MockMADS(mocker)
     self.state_machine = StateMachine(self.mads)

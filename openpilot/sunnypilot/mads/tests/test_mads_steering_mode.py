@@ -52,8 +52,7 @@ def make_mads(mocker, steering_mode):
   sd.CP_SP = structs.CarParamsSP()
   sd.params = mocker.MagicMock()
   sd.params.get_bool = mocker.MagicMock(side_effect=lambda k: {
-    "Mads": True, "MadsMainCruiseAllowed": False,
-    "DisengageOnAccelerator": True, "MadsUnifiedEngagementMode": False,
+    "Mads": True, "DisengageOnAccelerator": True,
   }.get(k, False))
   sd.params.get = mocker.MagicMock(return_value=steering_mode)
   sd.events = Events()
@@ -275,3 +274,54 @@ class TestBrandSteeringModeRestrictions(OpenpilotTestCase):
     params = mocker.MagicMock()
     params.get = mocker.MagicMock(return_value=MadsSteeringModeOnBrake.REMAIN_ACTIVE)
     assert read_steering_mode_param(CP, CP_SP, params) == MadsSteeringModeOnBrake.REMAIN_ACTIVE
+
+
+# MyPilot: starting steering has no settings of its own, it comes with MADS
+
+class TestStartSteering(OpenpilotTestCase):
+  @staticmethod
+  def step(mads, sd, main=True, cruise_set=False, lkas=False):
+    cs = make_car_state(v_ego=15.0)
+    cs.cruiseState.available = main
+    if lkas:
+      cs.buttonEvents = [structs.CarState.ButtonEvent(pressed=True, type=structs.CarState.ButtonEvent.Type.lkas)]
+    if cruise_set:
+      sd.enabled = True
+      sd.events.add(EventName.pcmEnable)
+    run_frames(mads, sd, cs)
+    return mads.active
+
+  def make(self, mocker, brand="toyota"):
+    mads, sd = make_mads(mocker, MadsSteeringModeOnBrake.REMAIN_ACTIVE)
+    sd.CP.brand = brand
+    mads = ModularAssistiveDrivingSystem(sd)
+    assert not self.step(mads, sd, main=False)
+    return mads, sd
+
+  def test_main_starts_and_stops_steering(self, mocker):
+    mads, sd = self.make(mocker)
+    assert self.step(mads, sd)
+    assert self.step(mads, sd, cruise_set=True)
+    sd.enabled = False
+    assert self.step(mads, sd)
+    assert not self.step(mads, sd, main=False)
+
+  def test_lkas_button_then_cruise_set(self, mocker):
+    mads, sd = self.make(mocker)
+    self.step(mads, sd)
+    assert not self.step(mads, sd, lkas=True)
+    assert not self.step(mads, sd)
+    assert self.step(mads, sd, cruise_set=True)
+
+  def test_mads_off_does_nothing(self, mocker):
+    mads, sd = self.make(mocker)
+    mads.enabled_toggle = False
+    assert not self.step(mads, sd)
+    sd.events.add(EventName.pcmEnable)
+    mads.update(make_car_state())
+    assert sd.events.has(EventName.pcmEnable) and not mads.enabled  # left to openpilot
+
+  def test_no_main_button(self, mocker):
+    mads, sd = self.make(mocker, "rivian")
+    assert not self.step(mads, sd)
+    assert self.step(mads, sd, cruise_set=True)

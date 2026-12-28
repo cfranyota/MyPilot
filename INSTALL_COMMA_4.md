@@ -114,7 +114,7 @@ Then go back with the steps above.
 Now set it up for the next checks:
 
 - [ ] Menu > Drive > **Enable openpilot: off**
-- [ ] Menu > Steer > **Independent steering: off**. It starts on, and can keep steering after you brake.
+- [ ] Menu > Steer > **MADS: off**. It starts on, and can keep steering after you brake.
 - [ ] Menu > Drive > **Smoother gas and brakes: off**. It's normal if it isn't listed until the car has been on once.
 - [ ] Menu > Look > **Blind spot display: on**
 - [ ] Menu > Look > **Screen sleep**: 5 minutes, or pick Off to keep the screen on
@@ -137,7 +137,7 @@ Stay in Park with the parking brake on and your foot on the brake.
 
 ## 6. Checks with the car on, openpilot allowed
 
-Only continue if everything above passed. With the car off, turn on Menu > Drive > **Enable openpilot**. Leave Independent steering off.
+Only continue if everything above passed. With the car off, turn on Menu > Drive > **Enable openpilot**. Leave MADS off.
 Then turn the car on and stay in Park, with the parking brake on and your foot on the brake.
 
 - [ ] There are still no error messages or new dashboard lights.
