@@ -165,6 +165,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SideCars", {PERSISTENT, BOOL, "1"}},
     {"SoundSet", {PERSISTENT, INT, "0"}},  // index into SOUND_SETS in selfdrive/ui/sound_sets.py
     {"TrafficMode", {PERSISTENT, BOOL, "0"}},  // MADMAX: follows closer at low speed, with any driving personality
+    {"TrafficModePaused", {PERSISTENT, BOOL, "0"}},  // MADMAX is switched off with the lane keeping button
 
     // --- ported from sunnypilot --- //
     {"BlindSpot", {PERSISTENT, BOOL, "0"}},

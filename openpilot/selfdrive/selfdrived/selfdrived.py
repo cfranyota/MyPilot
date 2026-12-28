@@ -26,6 +26,7 @@ from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroa
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware import HARDWARE
 
+from openpilot.selfdrive.selfdrived.madmax import Madmax
 from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
 from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
@@ -139,7 +140,6 @@ class SelfdriveD:
     self.logged_comm_issue = None
     self.not_running_prev = None
     self.personality = self._personality_param = self.params.get("LongitudinalPersonality", return_default=True)
-    self.traffic_mode = self.params.get_bool("TrafficMode")
     self.recalibrating_seen = False
     self.startup_cruise_checked = False
     self.dm_lockout_set = False
@@ -168,6 +168,8 @@ class SelfdriveD:
     self.events_sp_prev = []
     self.mads = ModularAssistiveDrivingSystem(self)
     self.car_events_sp = CarSpecificEventsSP(self.CP, self.CP_SP)
+    # without a cruise main button, the lane keeping button stays with MADS
+    self.madmax = Madmax(self.params, self.CP.openpilotLongitudinalControl and not self.mads.no_main_cruise)
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -506,6 +508,9 @@ class SelfdriveD:
         self.params.put('LongitudinalPersonality', self.personality)
         self.events.add(EventName.personalityChanged)
 
+    if self.madmax.update(CS):
+      self.events_sp.add(EventNameSP.madmaxOn if self.madmax.active else EventNameSP.madmaxOff)
+
   def data_sample(self):
     _car_state = messaging.recv_one(self.car_state_sock)
     CS = _car_state.carState if _car_state else self.CS_prev
@@ -606,7 +611,7 @@ class SelfdriveD:
     mads.enabled = self.mads.enabled
     mads.active = self.mads.active
     mads.available = self.mads.enabled_toggle and not self.CP.notCar
-    ss_sp_msg.selfdriveStateSP.trafficMode = self.traffic_mode
+    ss_sp_msg.selfdriveStateSP.trafficMode = self.madmax.active
     self.pm.send('selfdriveStateSP', ss_sp_msg)
 
     # onroadEventsSP - logged every second or on change
@@ -623,7 +628,7 @@ class SelfdriveD:
     if not self.CP.passive and self.initialized:
       self.enabled, self.active = self.state_machine.update(self.events)
     if not self.CP.notCar:
-      self.mads.update(CS)
+      self.mads.update(CS, self.madmax.uses_button)
     self.update_alerts(CS)
 
     self.publish_selfdriveState(CS)
@@ -641,7 +646,7 @@ class SelfdriveD:
       personality = self.params.get("LongitudinalPersonality", return_default=True)
       if personality != self._personality_param:
         self.personality = self._personality_param = personality
-      self.traffic_mode = self.params.get_bool("TrafficMode")
+      self.madmax.read_params()
       time.sleep(0.1)
 
   def run(self):

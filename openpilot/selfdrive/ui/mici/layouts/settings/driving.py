@@ -22,11 +22,12 @@ class DrivingLayoutMici(CardPanel):
                                                                "Aggressive follows closer, with firmer gas and braking.\n" +
                                                                "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
                                                                "Use the steering wheel distance button on supported cars.")
-    self._madmax = BigParamControl("MADMAX", "TrafficMode",
-                                   description="Follows closer in slow traffic, with any driving personality.\n" +
-                                               "It leaves about 1 second to the car ahead below 25 mph (40 km/h),\n" +
-                                               "and goes back to your personality's distance by 40 mph (65 km/h).\n" +
-                                               "The edge of the driving screen swirls red the whole time it's on.")
+    self._madmax = BigParamControl("MADMAX", "TrafficMode", toggle_callback=self._on_madmax,
+                                   description="Follows closer in slow traffic, about 1 second behind the car ahead.\n" +
+                                               "It fades out between 25 and 40 mph (40 and 65 km/h).\n" +
+                                               "Press the lane keeping button to switch between MADMAX and normal driving. " +
+                                               "The button won't turn MADS steering on or off while this is on.\n" +
+                                               "The edge of the driving screen swirls red in MADMAX.")
     self._madmax.set_card_color(RED)
     self._accel_profile = BigMultiParamToggle("Acceleration", "AccelProfile", list(ACCEL_PROFILES),
                                               description="Standard is openpilot's normal acceleration.\n" +
@@ -85,6 +86,11 @@ class DrivingLayoutMici(CardPanel):
       gui_app.set_show_fps(True)
 
     ui_state.add_engaged_transition_callback(self._update_toggles)
+
+  @staticmethod
+  def _on_madmax(state: bool):
+    if state:  # start in MADMAX, whatever the lane keeping button did last time
+      ui_state.params.put_bool("TrafficModePaused", False, block=True)
 
   @staticmethod
   def _can_smooth_long() -> bool:

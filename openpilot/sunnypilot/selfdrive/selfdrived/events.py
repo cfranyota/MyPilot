@@ -167,4 +167,20 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       AlertStatus.normal, AlertSize.small,
       Priority.LOW, VisualAlert.none, AudibleAlert.none, 0.1),
   },
+
+  EventNameSP.madmaxOn: {
+    ET.PERMANENT: Alert(
+      "MADMAX On",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWER, VisualAlert.none, AudibleAlert.none, 2.),
+  },
+
+  EventNameSP.madmaxOff: {
+    ET.PERMANENT: Alert(
+      "MADMAX Off",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWER, VisualAlert.none, AudibleAlert.none, 2.),
+  },
 }

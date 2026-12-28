@@ -33,7 +33,7 @@ class SpeedSettings(LiveSettings):
   def read_params(self):
     self.profile = self._get_int("AccelProfile", ECO, SPORT)
     self.faster_takeoff = self._params.get_bool("FasterTakeoff")
-    self.traffic = self._params.get_bool("TrafficMode")
+    self.traffic = self._params.get_bool("TrafficMode") and not self._params.get_bool("TrafficModePaused")
 
 
 def get_max_accel(profile: int, v_ego: float) -> float:

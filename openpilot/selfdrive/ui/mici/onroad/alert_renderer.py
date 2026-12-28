@@ -57,6 +57,11 @@ COVER_COLORS = {
 }
 BOX_COLOR = rl.Color(22, 48, 74, 255)
 BOX_WARNING_COLOR = rl.Color(208, 98, 5, 255)
+# switching MADMAX with the lane keeping button only shows a see-through red banner, which fades away slowly
+BANNERS = ('madmaxOn', 'madmaxOff')
+BANNER_COLOR = rl.Color(208, 0, 18, 255)
+BANNER_ALPHA = 0.5
+FADE, BANNER_FADE = 0.05, 0.2  # s, time constants
 
 
 class IconSide(StrEnum):
@@ -77,8 +82,12 @@ class AlertLayout(NamedTuple):
 
 
 def _sentence_case(text: str) -> str:
-  text = text.lower()
+  text = text.lower().replace('madmax', 'MADMAX')
   return text if text.startswith('openpilot') else text[:1].upper() + text[1:]
+
+
+def _is_banner(alert: Alert | None) -> bool:
+  return alert is not None and alert.alert_type.split('/')[0] in BANNERS
 
 
 def fills_screen(alert: Alert) -> bool:
@@ -114,7 +123,7 @@ class AlertRenderer(Widget):
     # animation filters
     # TODO: use 0.1 but with proper alert height calculation
     self._alert_y_filter = BounceFilter(0, 0.1, 1 / gui_app.target_fps)
-    self._alpha_filter = FirstOrderFilter(0, 0.05, 1 / gui_app.target_fps)
+    self._alpha_filter = FirstOrderFilter(0, FADE, 1 / gui_app.target_fps)
 
     self._turn_signal_timer = 0.0
     self._turn_signal_alpha_filter = FirstOrderFilter(0.0, 0.3, 1 / gui_app.target_fps)
@@ -210,6 +219,7 @@ class AlertRenderer(Widget):
 
     # Animate fade and slide in/out
     self._alert_y_filter.update(self._rect.y - 50 if alert is None else self._rect.y)
+    self._alpha_filter.update_alpha(BANNER_FADE if alert is None and _is_banner(self._prev_alert) else FADE)
     self._alpha_filter.update(0 if alert is None else 1)
     self._warning_border = 0.0
     covered = self._boxed and alert is not None and fills_screen(alert)
@@ -328,7 +338,11 @@ class AlertRenderer(Widget):
 
     height = max(BOX_MIN_HEIGHT, title_height + text_height + 2 * BOX_PADDING - 4)
     box = rl.Rectangle(self._rect.x + BOX_CENTER_X - BOX_WIDTH / 2, self._rect.y + BOX_Y, BOX_WIDTH, height)
-    draw_card(box, with_alpha(BOX_WARNING_COLOR if warning else BOX_COLOR, alpha), 18)
+    if _is_banner(alert):
+      color = with_alpha(BANNER_COLOR, alpha * BANNER_ALPHA)
+    else:
+      color = with_alpha(BOX_WARNING_COLOR if warning else BOX_COLOR, alpha)
+    draw_card(box, color, 18)
     if warning:
       self._warning_border = alpha
       draw_border(self._rect, with_alpha(ALERT_COLORS[AlertStatus.userPrompt], alpha))
