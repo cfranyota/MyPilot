@@ -75,6 +75,7 @@ let icons: [(String, String, Int, Crop)] = [
   ("compass", "-\(C(12, 12, 9.5))|+M12 5l3.500 7h-7z|~M12 19l3.500-7h-7z", white, .tight),
   ("lead_distance", "\(both(R(6.5, 2.5, 11, 6.5, 2)))|-M12 21.500V12.500M9 15.300l3-3 3 3", white, .tight),
   ("side_cars", "+\(R(8.5, 10, 7, 11.5, 2.5))|\(both(R(1.5, 3, 5, 8.5, 1.8)))|\(both(R(17.5, 3, 5, 8.5, 1.8)))", white, .tight),
+  ("model_border", "~\(R(1.5, 4.5, 21, 15, 4))|-\(R(1.5, 4.5, 21, 15, 4))|=M12 19.500H18.500q4 0 4-4V8.500q0-4-4-4", white, .tight),
   ("lane_change", "-M4 3v18M20 3v18|^M12 3v3.500M12 17.500v3.500|-M16 19q0-7-7.500-9.500M12 6.500 8 9.300l2.500 4", white, .tight),
   ("one_lane", "-M4 3v18M20 3v18M9.500 8.500 12.500 6v12", white, .tight),
   ("takeoff", "+M12 2.500 20 10.500h-5v4.500H9v-4.500H4z|+\(R(9, 17, 6, 2, 1))|~\(R(9, 20.5, 6, 2, 1))", white, .tight),

@@ -17,7 +17,7 @@ It starts with a made-up week of driving. Each pretend drive is added when the c
 
 ## The drive
 
-It's parked for the first 8 seconds, so you can see the home screen and open the menus. Then it drives for 84 seconds, and repeats:
+It's parked for the first 8 seconds, so you can see the home screen and open the menus. Then it drives for 104 seconds, and repeats:
 
 | Seconds after the start | What happens |
 | --- | --- |
@@ -26,7 +26,8 @@ It's parked for the first 8 seconds, so you can see the home screen and open the
 | 34 | Signals left with a car in the blind spot, then changes lanes |
 | 46 | "Pay attention" |
 | 50 | Follows a slower car to a stop, then drives off |
-| 76 | Red "Take control immediately", then you brake to a stop |
+| 74 | Stops at a red light with no car ahead, so the edge of the screen swirls red, then drives off |
+| 96 | Red "Take control immediately", then you brake to a stop |
 
 To change it, edit `car.py`.
 

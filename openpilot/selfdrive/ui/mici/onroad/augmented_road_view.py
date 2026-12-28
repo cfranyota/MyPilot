@@ -177,7 +177,7 @@ class AugmentedRoadView(Widget):
       # nothing moves for an alert: small ones are in a box, serious ones cover everything below the speed
       self._drawn_view.render(rect)
       self._alert_renderer.render(rect)
-      self._drawn_view.render_top(rect, self._alert_renderer.cover)
+      self._drawn_view.render_top(rect, self._alert_renderer.cover, self._alert_renderer.warning_border)
     else:
       draw_background(rect)
       middle = rect.height / 2 + 6

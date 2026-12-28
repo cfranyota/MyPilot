@@ -105,6 +105,7 @@ class AlertRenderer(Widget):
                                     alignment_vertical=TextAlignmentVertical.TOP, line_height=0.95)
     self._cover_filter = FirstOrderFilter(0, 0.05, 1 / gui_app.target_fps)
     self._cover_alert: Alert | None = None
+    self._warning_border = 0.0
 
     self._prev_alert: Alert | None = None
     self._text_gen_time = 0
@@ -138,6 +139,11 @@ class AlertRenderer(Widget):
   def set_boxed(self, boxed: bool):
     """Show alerts in a box under the speed, except for the ones that fill the screen."""
     self._boxed = boxed
+
+  @property
+  def warning_border(self) -> float:
+    """How much of a warning's own border shows around the screen."""
+    return self._warning_border
 
   @property
   def cover(self) -> float:
@@ -205,6 +211,7 @@ class AlertRenderer(Widget):
     # Animate fade and slide in/out
     self._alert_y_filter.update(self._rect.y - 50 if alert is None else self._rect.y)
     self._alpha_filter.update(0 if alert is None else 1)
+    self._warning_border = 0.0
     covered = self._boxed and alert is not None and fills_screen(alert)
     self._cover_filter.update(float(covered))
     if covered:
@@ -323,6 +330,7 @@ class AlertRenderer(Widget):
     box = rl.Rectangle(self._rect.x + BOX_CENTER_X - BOX_WIDTH / 2, self._rect.y + BOX_Y, BOX_WIDTH, height)
     draw_card(box, with_alpha(BOX_WARNING_COLOR if warning else BOX_COLOR, alpha), 18)
     if warning:
+      self._warning_border = alpha
       draw_border(self._rect, with_alpha(ALERT_COLORS[AlertStatus.userPrompt], alpha))
 
     icon, opacity = self._box_icon(alert, warning)

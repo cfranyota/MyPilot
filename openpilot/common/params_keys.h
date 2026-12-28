@@ -157,6 +157,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LaneChangeSpeed", {PERSISTENT, INT, "0"}},  // index into LANE_CHANGE_SPEEDS in controls/lib/lane_change_settings.py
     {"LanePosition", {PERSISTENT, INT, "2"}},  // index into LANE_POSITIONS in controls/lib/lane_centering.py
     {"LeadDetails", {PERSISTENT, BOOL, "1"}},
+    {"ModelBorder", {PERSISTENT, BOOL, "1"}},
     {"MyPilotTheme", {PERSISTENT, INT, "0"}},  // index into THEMES in selfdrive/ui/mici/theme.py
     {"OneLaneChange", {PERSISTENT, BOOL, "0"}},
     {"ScreenSleep", {PERSISTENT, INT, "2"}},  // index into SCREEN_SLEEP_MINUTES in selfdrive/ui/ui_state.py

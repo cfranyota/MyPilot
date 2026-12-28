@@ -1,4 +1,4 @@
-"""A pretend drive: 8 seconds parked, then 84 seconds with a lane change, a car ahead, a red alert and a stop. Repeats."""
+"""A pretend drive: 8 seconds parked, then 104 seconds with a lane change, a car ahead, a red light, a red alert and a stop. Repeats."""
 import math
 import os
 import time
@@ -11,7 +11,7 @@ from openpilot.common.params import Params
 MPH = 0.44704
 LONGITUDE, LATITUDE = -121.93, 37.49
 METERS_PER_DEGREE = 111320
-PARKED, DRIVE = float(os.environ.get('SIM_PARKED', '8')), 84.0  # s
+PARKED, DRIVE = float(os.environ.get('SIM_PARKED', '8')), 104.0  # s
 DT = 0.02
 PARAMS = Params()
 AUTO_LANE_CHANGE = PARAMS.get_bool('AutoLaneChange')
@@ -25,7 +25,7 @@ ALERTS = [
   (30, 32, 'Steer Left to Start Lane Change Once Safe', '', Status.normal, 'small', 'preLaneChangeLeft/warning'),
   (32, 35, 'Changing Lanes', '', Status.normal, 'small', 'laneChange/warning'),
   (38, 41, 'Pay Attention', '', Status.userPrompt, 'small', 'driverDistracted2/permanentAlert'),
-  (68, 70.5, 'TAKE CONTROL IMMEDIATELY', 'Driver Distracted', Status.critical, 'full', 'driverDistracted3/permanentAlert'),
+  (88, 90.5, 'TAKE CONTROL IMMEDIATELY', 'Driver Distracted', Status.critical, 'full', 'driverDistracted3/permanentAlert'),
 ]
 MODEL_X = [float(x) for x in np.linspace(0, 10, 33) ** 2]
 MODEL_T = [(i / 32) ** 2 * 10 for i in range(33)]
@@ -43,14 +43,15 @@ class Drive:
   def reset(self):
     self.v = self.a = self.distance = 0.0
     self.gap, self.lead_v = 85.0, 24.0
+    self.light: float | None = None  # m to where it stops
 
   def update(self, t: float):
     if t < self.t:
       self.reset()
     self.t = t
-    self.on = 0 <= t < 80
-    self.engaged = 5 <= t < 70.5
-    self.steering = self.engaged or 70.5 <= t < 76
+    self.on = 0 <= t < 100
+    self.engaged = 5 <= t < 90.5
+    self.steering = self.engaged or 90.5 <= t < 96
     self.alert = next((a[2:] for a in ALERTS if a[0] <= t < a[1]), None)
 
     # the car ahead slows to a stop, then drives off
@@ -62,13 +63,20 @@ class Drive:
         self.lead_v = min(self.lead_v + 2.2 * DT, 30.0)
       self.gap += (self.lead_v - self.v) * DT
 
+    # a red light with no car ahead, seen from 45 m away
+    if 66 <= t < 79:
+      self.light = self.light - self.v * DT if self.light is not None else 45.0
+    else:
+      self.light = None
+
     cruise = float(np.clip((60 * MPH - self.v) * 0.5, -2.5, 2.0))
     follow = float(np.clip(0.12 * (self.gap - self.v * 1.45 - 5) + 0.55 * (self.lead_v - self.v), -3.0, 2.0)) if self.lead else math.inf
-    self.source = 'lead0' if follow < cruise else 'cruise'
+    stop = -max(self.v ** 2 / (2 * max(self.light, 0.5)), 0.6) if self.light is not None else math.inf
+    self.source = min((follow, 'lead0'), (stop, 'e2e'), (cruise, 'cruise'))[1]
     if self.engaged:
-      self.a = min(cruise, follow)
+      self.a = min(cruise, follow, stop)
     else:
-      self.a = -3.2 if t >= 70.5 and self.v > 0 else 0.0
+      self.a = -3.2 if t >= 90.5 and self.v > 0 else 0.0
     if self.v < 0.05 and self.a <= 0.05:
       self.v = self.a = 0.0
     self.v = max(self.v + self.a * DT, 0.0) if self.on else 0.0
@@ -127,10 +135,10 @@ def send_car(pm, drive: Drive):
   car.standstill = drive.v < 0.05
   car.vCruise = car.vCruiseCluster = 96.6 if drive.engaged else 255.0
   car.cruiseState.available, car.cruiseState.enabled = True, drive.engaged
-  car.gearShifter = 'park' if t < 1.5 or t >= 78 else 'drive'
+  car.gearShifter = 'park' if t < 1.5 or t >= 98 else 'drive'
   car.leftBlinker, car.leftBlindspot = 26 <= t < 35, 26 <= t < 30.2
   car.steeringAngleDeg = -9000 * drive.curve
-  car.brakePressed = 70.5 <= t < 78
+  car.brakePressed = 90.5 <= t < 98
   pm.send('carState', msg)
 
   msg, car_sp = message('carStateSP')
@@ -169,12 +177,14 @@ def send_plan(pm, drive: Drive):
   acceleration = planned_acceleration(drive)
   model.acceleration.x = acceleration
   model.velocity.x = [max(drive.v + sum(acceleration[:i + 1]) * 0.3, 1.2) for i in range(len(MODEL_X))]
+  if drive.light is not None:
+    model.velocity.x = [drive.v * math.sqrt(max(1 - x / max(drive.light, 0.1), 0.0)) for x in MODEL_X]
   shift = float(np.interp(t, [32, 34.8], [0, 3.6])) if t < 34.8 else 0.0  # changing lanes
   model.laneLines = [line(y + shift, 1.22) for y in (-5.4, -1.8, 1.8, 5.4)]
   model.laneLineProbs, model.laneLineStds = [0.5, 0.95, 0.95, 0.5], [0.1] * 4
   model.roadEdges = [line(y + shift, 1.22) for y in (-7.2, 7.2)]
   model.roadEdgeStds = [0.3, 0.3]
-  model.leadsV3 = [{'prob': 0.0}] * 3
+  model.leadsV3 = [{'prob': 0.0, 'x': [0.0] * 6, 'y': [0.0] * 6}] * 3
   model.meta.disengagePredictions.brakeDisengageProbs = [0.05 if drive.alert is None else 0.4]
   model.meta.disengagePredictions.steerOverrideProbs = [0.0]
   pm.send('modelV2', msg)
@@ -182,7 +192,7 @@ def send_plan(pm, drive: Drive):
   msg, plan = message('longitudinalPlan')
   plan.aTarget = drive.a
   plan.longitudinalPlanSource = drive.source
-  plan.shouldStop = drive.lead and drive.v < 0.3 and drive.lead_v < 0.3
+  plan.shouldStop = drive.v < 0.3 and (drive.light is not None or (drive.lead and drive.lead_v < 0.3))
   pm.send('longitudinalPlan', msg)
 
   msg, radar = message('radarState')
@@ -199,8 +209,8 @@ def send_plan(pm, drive: Drive):
 
   msg, monitoring = message('driverMonitoringState')
   monitoring.activePolicy = 'vision'
-  monitoring.alertLevel = 'three' if 68 <= t < 70.5 else 'two' if 38 <= t < 41 else 'none'
-  monitoring.visionPolicyState.awarenessPercent = 60 if 38 <= t < 41 or 67 <= t < 70.5 else 100
+  monitoring.alertLevel = 'three' if 88 <= t < 90.5 else 'two' if 38 <= t < 41 else 'none'
+  monitoring.visionPolicyState.awarenessPercent = 60 if 38 <= t < 41 or 87 <= t < 90.5 else 100
   pm.send('driverMonitoringState', msg)
   pm.send('driverStateV2', message('driverStateV2')[0])
 

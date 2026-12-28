@@ -61,6 +61,7 @@ if __name__ == "__main__":
     'Compass': True,
     'LeadDetails': True,
     'SideCars': True,
+    'ModelBorder': True,
     'ScreenSleep': 2,
     'TimeZone': 'Pacific',
     'NavigationEnabled': True,

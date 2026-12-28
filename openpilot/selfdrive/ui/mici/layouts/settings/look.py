@@ -47,6 +47,9 @@ class LookLayoutMici(CardPanel):
       BigParamControl("Blind spot display", "BlindSpot",
                       description="Turn the lane next to you red when a car is in your blind spot.\n" +
                                   "Needs a car with blind spot monitoring."),
+      BigParamControl("Model border", "ModelBorder",
+                      description="Green edge while openpilot drives, red when it plans to stop\n" +
+                                  "for a light or sign. It can miss them, so keep watching."),
       BigMultiParamToggle("Screen sleep", "ScreenSleep", ["Off", "1 minute", "5 minutes", "10 minutes"],
                           description="Turn the screen off after a while of driving.\n" +
                                       "Alerts, turn signals and a tap turn it back on."),
@@ -58,7 +61,7 @@ class LookLayoutMici(CardPanel):
       BigParamControl("Metric units", "IsMetric", toggle_callback=self._on_metric, description="Show speeds in km/h."),
       TimeZoneButton(),
     ]
-    icons = ("look", "blind_spot_left", "sleep", "lead_distance", "side_cars", "compass", "speed", "recent")
+    icons = ("look", "blind_spot_left", "model_border", "sleep", "lead_distance", "side_cars", "compass", "speed", "recent")
     self.add_cards(list(zip([self._theme, *self._toggles], icons, strict=True)))
 
   @staticmethod

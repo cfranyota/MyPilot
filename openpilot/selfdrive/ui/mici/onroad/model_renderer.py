@@ -112,6 +112,11 @@ class ModelRenderer(BaseModelRenderer):
     self._visible = 0.0
     self._path_edges: list[np.ndarray] = []
 
+  @property
+  def planning_stop(self) -> bool:
+    """The model plans to stop with no car to stop behind."""
+    return self._stop_point.visible
+
   def _draw_offset(self) -> np.ndarray:
     # car space transform maps to rect-origin space
     return np.array([self._rect.x, self._rect.y], dtype=np.float32)

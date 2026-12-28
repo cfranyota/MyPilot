@@ -12,6 +12,7 @@ from openpilot.common.constants import ACCELERATION_DUE_TO_GRAVITY, CV
 from openpilot.common.local_time import clock_text
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
+from openpilot.selfdrive.ui.mici.onroad.model_border import ModelBorder
 from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.mici.onroad.side_cars import SideCars
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
@@ -666,10 +667,23 @@ class DrawnView(Widget):
     self._background = gui_app.texture('icons_mypilot/road_night.png', 536, 240)
     self._turn = TurnCard()
     self._hud = DrawnHud()
+    self._border = ModelBorder()
+    self._status = StatusFade(0.1)
 
-  def render_top(self, rect: rl.Rectangle, cover: float):
-    """Drawn after alerts, cover is how much a serious one covers the rest."""
+  def render_top(self, rect: rl.Rectangle, cover: float, warning_border: float):
+    """Drawn after alerts, cover is how much a serious one covers the rest. Warnings have their own border."""
+    if ui_state.model_border:
+      self._draw_border(rect, max(cover, warning_border))
     self._hud.render_top(rect, cover)
+
+  def _draw_border(self, rect: rl.Rectangle, hidden: float):
+    engaged, steering = self._status.weight(UIStatus.ENGAGED), self._status.weight(UIStatus.LAT_ONLY)
+    pedals = self._status.weight(UIStatus.LONG_ONLY)
+    if ui_state.has_longitudinal_control:
+      pedals += engaged
+    else:  # the car's own cruise control has the gas and brakes
+      pedals, steering = 0.0, steering + engaged
+    self._border.render(rect, pedals, steering, self.road.planning_stop, ui_state.sm['carState'].vEgo, hidden)
 
   def _render(self, rect: rl.Rectangle):
     rl.draw_texture_ex(self._background, rl.Vector2(rect.x, rect.y), 0.0, 1.0, rl.WHITE)
