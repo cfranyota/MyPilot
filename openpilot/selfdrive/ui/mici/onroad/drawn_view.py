@@ -54,6 +54,7 @@ REAR_X = -2.6  # m, back of your car from the windshield
 CAMERA_DEPTH = REAR_DEPTH - (REAR_X + ROAD_SHIFT)
 CAR_WIDTH = 2.25  # m, with the mirrors and the margin of the picture
 CAR_BASE = 0.945  # where the tires touch the road in the picture
+BRAKE_GLOW_SIZE = 2  # of the picture of the car, with the same middle
 ROAD_FADE = (0.62, 0.42)  # from the bottom, where the road is gone and where it's full
 PATH_START = (0.15, 0.38)  # from the bottom, where the path starts and where it's full, next to the picture of your car
 # the path's color by planned acceleration, stronger the more it speeds up or slows down
@@ -114,6 +115,7 @@ class DrawnRoad(ModelRenderer):
     super().__init__()
     self._car = gui_app.texture('icons_mypilot/car_rear.png', 120, 120)
     self._car_braking = gui_app.texture('icons_mypilot/car_braking.png', 120, 120)
+    self._brake_glow = gui_app.texture('icons_mypilot/brake_glow.png', 120 * BRAKE_GLOW_SIZE, 120 * BRAKE_GLOW_SIZE)
     self._ghost = gui_app.texture('icons_mypilot/ghost_car.png', GHOST_SIZE[0] * GHOST_SCALE, GHOST_SIZE[1] * GHOST_SCALE)
     self._ripple = gui_app.texture('icons_mypilot/ripple.png', *RIPPLE_SIZE)
     self._glow = gui_app.texture('icons_mypilot/car_glow.png', 120, 120)
@@ -343,11 +345,11 @@ class DrawnRoad(ModelRenderer):
       rl.draw_texture_pro(self._ripple, rl.Rectangle(0, 0, self._ripple.width, self._ripple.height), rl.Rectangle(x, y, width, height),
                           rl.Vector2(width / 2, height / 2), 0.0, with_alpha(rl.WHITE, alpha))
 
-  def _draw_car(self, texture: rl.Texture, depth: float, y: float, alpha: float = 1.0):
+  def _draw_car(self, texture: rl.Texture, depth: float, y: float, alpha: float = 1.0, size_factor: float = 1.0):
     scale = FOCAL / depth
     size = CAR_WIDTH * scale
     draw_centered(texture, self._rect.x + CENTER_X + y * scale, self._rect.y + HORIZON_Y + CAMERA_HEIGHT * scale - size * (CAR_BASE - 0.5),
-                  with_alpha(rl.WHITE, alpha), size)
+                  with_alpha(rl.WHITE, alpha), size * size_factor)
 
   def _render(self, rect: rl.Rectangle):
     super()._render(rect)
@@ -359,6 +361,7 @@ class DrawnRoad(ModelRenderer):
     braking = self._braking_filter.update(float(self._is_braking()))
     if braking > 1e-2:
       self._draw_car(self._car_braking, REAR_DEPTH, 0.0, braking)
+      self._draw_car(self._brake_glow, REAR_DEPTH, 0.0, braking, BRAKE_GLOW_SIZE)
 
   def _is_braking(self) -> bool:
     """By your foot, held still, or slowing down more than letting off the gas would."""
