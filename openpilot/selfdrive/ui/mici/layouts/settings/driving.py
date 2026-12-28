@@ -48,7 +48,7 @@ class DrivingLayoutMici(CardPanel):
     self._smooth_long.set_enabled(ui_state.is_offroad)
     self._smooth_long.set_visible(self._can_smooth_long)
     # Prius TSS2 does not put the factory BSM message on the comma harness, so this polls the sensors
-    self._enhanced_bsm = BigParamControl("Read blind spots from the car", "ToyotaEnhancedBsm",
+    self._enhanced_bsm = BigParamControl("BSM", "ToyotaEnhancedBsm",
                                          toggle_callback=restart_needed_callback,
                                          description="Ask the car's blind spot sensors directly.\n" +
                                                      "Needed on this Prius, which does not report them otherwise.\n" +
