@@ -1,4 +1,4 @@
-"""Decode road polylines from Protomaps MVT tiles without a protobuf runtime."""
+"""Decode road polylines from Protomaps and Mapbox MVT tiles without a protobuf runtime."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -90,14 +90,14 @@ def decode_lines(commands: list[int]) -> list[np.ndarray]:
   return lines
 
 
-def decode_roads(data: bytes) -> list[Road]:
-  roads = []
+def line_features(data: bytes, layer_name: str):
+  """The properties and lines of each line feature, in fractions of the tile."""
   for number, wire, layer in fields(data):
     if number != 3 or wire != 2:
       continue
     layer_fields = list(fields(layer))
     name = next((v.decode('utf-8') for n, w, v in layer_fields if n == 1 and w == 2), '')
-    if name != 'roads':
+    if name != layer_name:
       continue
     version = next((v for n, w, v in layer_fields if n == 15 and w == 0), 1)
     extent = next((v for n, w, v in layer_fields if n == 5 and w == 0), 4096)
@@ -127,8 +127,31 @@ def decode_roads(data: bytes) -> list[Road]:
         if tags[i] >= len(keys) or tags[i + 1] >= len(values):
           raise ValueError("MVT tag index out of bounds")
         properties[keys[tags[i]]] = values[tags[i + 1]]
-      kind = properties.get('kind', '')
-      if kind in ('highway', 'major_road', 'minor_road', 'other'):
-        roads.extend(Road(points / extent, kind, properties.get('kind_detail', ''), properties.get('is_tunnel') is True,
-                          properties.get('is_bridge') is True, properties.get('name') or '') for points in decode_lines(geometry))
+      yield properties, [points / extent for points in decode_lines(geometry)]
+
+
+def decode_roads(data: bytes) -> list[Road]:
+  roads = []
+  for properties, lines in line_features(data, 'roads'):
+    kind = properties.get('kind', '')
+    if kind in ('highway', 'major_road', 'minor_road', 'other'):
+      roads.extend(Road(points, kind, properties.get('kind_detail', ''), properties.get('is_tunnel') is True,
+                        properties.get('is_bridge') is True, properties.get('name') or '') for points in lines)
+  return roads
+
+
+MAPBOX_KINDS = {'motorway': 'highway', 'motorway_link': 'highway', 'trunk': 'major_road', 'trunk_link': 'major_road', 'primary': 'major_road',
+                'primary_link': 'major_road', 'secondary': 'major_road', 'secondary_link': 'major_road', 'tertiary': 'major_road',
+                'tertiary_link': 'major_road', 'street': 'minor_road', 'street_limited': 'minor_road', 'service': 'minor_road', 'track': 'other'}
+
+
+def decode_mapbox_roads(data: bytes) -> list[Road]:
+  """Roads for cars, from the Mapbox Streets v8 tileset. Its classes are the same OSM types, except for streets."""
+  roads = []
+  for properties, lines in line_features(data, 'road'):
+    detail = properties.get('class') or ''
+    if detail in MAPBOX_KINDS:
+      structure = properties.get('structure')
+      roads.extend(Road(points, MAPBOX_KINDS[detail], detail, structure == 'tunnel', structure == 'bridge', properties.get('name') or '')
+                   for points in lines)
   return roads

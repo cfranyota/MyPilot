@@ -1,6 +1,6 @@
 """
-Tilted road map for the drawn driving view, from the same Protomaps tiles as navigation. A thread fetches the
-tiles and draws the map a few times a second, so slow downloads never hold up the UI.
+Tilted road map for the drawn driving view, from Mapbox with your own token, else from the same Protomaps tiles as
+navigation. A thread fetches the tiles and draws the map a few times a second, so slow downloads never hold up the UI.
 """
 import math
 import threading
@@ -9,11 +9,13 @@ from functools import lru_cache
 
 import numpy as np
 
+from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.navigation.mapbox import MapboxTiles, get_token
 from openpilot.selfdrive.navigation.pmtiles import PMTiles
 from openpilot.selfdrive.navigation.renderer import EARTH_CIRCUMFERENCE, MAJOR, MEDIUM, MINOR, STREET, TRACK, draw_segments, mercator, road_style
 from openpilot.selfdrive.navigation.tiles import RemoteTiles
-from openpilot.selfdrive.navigation.vector_tile import decode_roads
+from openpilot.selfdrive.navigation.vector_tile import decode_mapbox_roads, decode_roads
 
 WIDTH, HEIGHT = 212, 240
 EGO_X, EGO_Y = 102, 150  # pixels, where the car is
@@ -59,14 +61,17 @@ def tilt(meters: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 class TileRoads:
   """Road segments and names of a tile, in Mercator coordinates."""
   def __init__(self):
-    self.archive = PMTiles(RemoteTiles())
+    params = Params()
+    token = get_token(params)
+    self.archive = MapboxTiles(params, token) if token is not None else PMTiles(RemoteTiles())
+    self._decode = decode_mapbox_roads if token is not None else decode_roads
     self.zoom = min(max(ZOOM, self.archive.min_zoom), self.archive.max_zoom)
     self.get = lru_cache(maxsize=64)(self._load)
 
   def _load(self, x: int, y: int):
     starts, ends, styles, names = [np.empty((0, 2))], [np.empty((0, 2))], [np.empty(0, int)], []
     tile = self.archive.get(self.zoom, x, y)
-    for road in decode_roads(tile) if tile is not None else ():
+    for road in self._decode(tile) if tile is not None else ():
       style = road_style(road)
       if style is None or ROAD_WIDTHS[style] == 0:
         continue

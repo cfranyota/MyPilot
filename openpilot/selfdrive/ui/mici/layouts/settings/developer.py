@@ -1,5 +1,7 @@
+import threading
 from collections.abc import Callable
 from openpilot.common.time_helpers import system_time_valid
+from openpilot.selfdrive.navigation.mapbox import TOKEN_PARAM, check_token, valid_token
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigToggle, BigParamControl, TextRow
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigInputDialog, BigConfirmationDialog
 from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
@@ -24,6 +26,48 @@ class AlphaLongConfirmPage(ListPanel):
       TextRow("", "Enabling this will switch to openpilot longitudinal control."),
       enable_btn,
     ])
+
+
+class MapboxTokenButton(BigButton):
+  """Your own token. It's never shown again after it's entered"""
+  def __init__(self):
+    super().__init__("Mapbox token", "Not set", description="Use your own Mapbox account for routes, address search and the map, " +
+                                                            "instead of comma's servers.")
+    self._checked: tuple[str, str] | None = None  # a token and what Mapbox said about it
+    self._token = ""
+    self.set_click_callback(self._on_click)
+
+  def refresh(self):
+    token = ui_state.params.get(TOKEN_PARAM) or ""
+    if token == self._token and self._checked is not None and self._checked[1] == "Working":
+      return
+    self._token = token
+    self.set_value("Checking..." if token else "Not set")
+    if token:
+      threading.Thread(target=self._check, args=(token,), daemon=True).start()
+
+  def _check(self, token: str):
+    self._checked = token, check_token(token)
+
+  def _update_state(self):
+    super()._update_state()
+    if self._token and self._checked is not None and self._checked[0] == self._token and self.get_value() != self._checked[1]:
+      self.set_value(self._checked[1])
+
+  def _on_click(self):
+    if self._token:
+      gui_app.push_widget(BigConfirmationDialog("Slide to\nremove token", gui_app.texture("icons_mypilot/trash.png", 54, 64), self._remove, red=True))
+    else:
+      gui_app.push_widget(BigInputDialog("Starts with pk.", confirm_callback=self._save, text_validator=valid_token))
+
+  def _save(self, token: str):
+    ui_state.params.put(TOKEN_PARAM, token.strip(), block=True)
+    self.refresh()
+
+  def _remove(self):
+    ui_state.params.remove(TOKEN_PARAM)
+    self._checked = None
+    self.refresh()
 
 
 class DeveloperLayoutMici(ListPanel):
@@ -81,7 +125,9 @@ class DeveloperLayoutMici(ListPanel):
                                         description="Use alpha openpilot longitudinal control instead of stock ACC. This may disable Automatic Emergency " +
                                                     "Braking (AEB).")
     self._navigation_toggle = BigParamControl("Navigation (alpha)", "NavigationEnabled",
-                                              description="Turn-by-turn navigation with a route map. Set a destination from comma connect.")
+                                              description="Turn-by-turn navigation with a route map.\n" +
+                                                              "Set a destination with the pin on the home screen, or from comma connect.")
+    self._mapbox_btn = MapboxTokenButton()
     self._debug_mode_toggle = BigParamControl("UI debug mode", "ShowDebugInfo",
                                               toggle_callback=lambda checked: (gui_app.set_show_touches(checked), gui_app.set_show_fps(checked)),
                                               description="Show touch locations and the UI frame rate.")
@@ -96,6 +142,7 @@ class DeveloperLayoutMici(ListPanel):
       self._alpha_long_toggle,
       self._debug_mode_toggle,
       self._navigation_toggle,
+      self._mapbox_btn,
     ])
 
     # Toggle lists
@@ -138,6 +185,7 @@ class DeveloperLayoutMici(ListPanel):
 
   def show_event(self):
     super().show_event()
+    self._mapbox_btn.refresh()
     self._update_toggles()
 
   def _update_toggles(self):

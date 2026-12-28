@@ -18,7 +18,9 @@ HOME_PADDING = 18
 STATUS_HEIGHT = 28  # of the icons
 STATUS_CENTER_Y = 212
 MENU_BOX = rl.Rectangle(456, 180, 68, 48)
-MENU_TOUCH = rl.Rectangle(430, 150, 106, 90)  # bigger than the box, so it's easy to hit
+MENU_TOUCH = rl.Rectangle(450, 150, 86, 90)  # bigger than the box, so it's easy to hit
+GO_BOX = rl.Rectangle(376, 180, 68, 48)
+GO_TOUCH = rl.Rectangle(354, 150, 96, 90)
 
 WAKE_FADE = 0.8  # s
 
@@ -125,20 +127,45 @@ class NetworkIcon(Widget):
     rl.draw_texture_ex(draw_net_txt, rl.Vector2(draw_x, draw_y), 0.0, 1.0, rl.Color(255, 255, 255, int(255 * 0.9)))
 
 
-class MenuButton(Widget):
-  """Opens the menu, drawn as two lines"""
-  def __init__(self):
+class BoxButton(Widget):
+  """Outlined box on the home screen. The area to touch is bigger than the box"""
+  def __init__(self, box: rl.Rectangle, touch: rl.Rectangle):
     super().__init__()
     self._click_delay = 0.075
+    self._box = box
+    self._touch = touch
+
+  def _draw_box(self, rect: rl.Rectangle, color: rl.Color) -> tuple[float, float]:
+    """Returns its center"""
+    x, y = rect.x + self._box.x - self._touch.x, rect.y + self._box.y - self._touch.y
+    draw_card(rl.Rectangle(x, y, self._box.width, self._box.height), rl.Color(10, 10, 12, 140) if not self.is_pressed else theme().card_pressed, 16)
+    # raylib draws the outline outside the rectangle
+    inner = rl.Rectangle(x + 3, y + 3, self._box.width - 6, self._box.height - 6)
+    rl.draw_rectangle_rounded_lines_ex(inner, 2 * 13 / inner.height, 10, 3, color)
+    return x + self._box.width / 2, y + self._box.height / 2
+
+
+class MenuButton(BoxButton):
+  """Opens the menu, drawn as two lines"""
+  def __init__(self):
+    super().__init__(MENU_BOX, MENU_TOUCH)
 
   def _render(self, rect: rl.Rectangle):
-    x, y = rect.x + MENU_BOX.x - MENU_TOUCH.x, rect.y + MENU_BOX.y - MENU_TOUCH.y
-    draw_card(rl.Rectangle(x, y, MENU_BOX.width, MENU_BOX.height), rl.Color(10, 10, 12, 140) if not self.is_pressed else theme().card_pressed, 16)
-    # raylib draws the outline outside the rectangle
-    inner = rl.Rectangle(x + 3, y + 3, MENU_BOX.width - 6, MENU_BOX.height - 6)
-    rl.draw_rectangle_rounded_lines_ex(inner, 2 * 13 / inner.height, 10, 3, INK)
+    x, y = self._draw_box(rect, INK)
     for line_y in (-6, 6):
-      rl.draw_rectangle_rounded(rl.Rectangle(x + MENU_BOX.width / 2 - 15, y + MENU_BOX.height / 2 + line_y - 2, 30, 4), 1.0, 6, INK)
+      rl.draw_rectangle_rounded(rl.Rectangle(x - 15, y + line_y - 2, 30, 4), 1.0, 6, INK)
+
+
+class GoToButton(BoxButton):
+  """Opens the places to go to. In the theme's color while there are directions"""
+  def __init__(self):
+    super().__init__(GO_BOX, GO_TOUCH)
+    self._icon = gui_app.texture("icons_mypilot/pin.png", 30, 30)
+
+  def _render(self, rect: rl.Rectangle):
+    color = theme().accent if ui_state.nav_destination is not None else INK
+    x, y = self._draw_box(rect, color)
+    rl.draw_texture_ex(self._icon, rl.Vector2(x - self._icon.width / 2, y - self._icon.height / 2), 0.0, 1.0, color)
 
 
 def home_status(alert_count: int) -> str:
@@ -190,6 +217,13 @@ class MiciHomeLayout(Widget):
     self._menu_button.set_enabled(lambda: self.enabled)
     self._menu_button.set_touch_valid_callback(self._touch_valid)
 
+    self._go_to_button = self._child(GoToButton())
+    self._go_to_button.set_enabled(lambda: self.enabled)
+    self._go_to_button.set_touch_valid_callback(self._touch_valid)
+    self._destination_callback: Callable[[], str | None] | None = None
+    self._destination_label = UnifiedLabel("", font_size=20, font_weight=FontWeight.MEDIUM, text_color=INK, wrap_text=False,
+                                           alignment_vertical=TextAlignmentVertical.MIDDLE)
+
     self._status_label = UnifiedLabel("", font_size=24, font_weight=FontWeight.SEMI_BOLD, wrap_text=False,
                                       alignment_vertical=TextAlignmentVertical.MIDDLE)
     self._version_label = UnifiedLabel("", font_size=19, font_weight=FontWeight.ROMAN, wrap_text=False, alignment=TextAlignment.RIGHT,
@@ -203,8 +237,11 @@ class MiciHomeLayout(Widget):
 
   def set_callbacks(self, on_settings: Callable | None = None, on_drive: Callable | None = None, on_alerts: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
-                    alert_icon_callback: Callable[[], rl.Texture | None] | None = None):
+                    alert_icon_callback: Callable[[], rl.Texture | None] | None = None,
+                    on_go_to: Callable | None = None, destination_callback: Callable[[], str | None] | None = None):
     self._menu_button.set_click_callback(on_settings)
+    self._go_to_button.set_click_callback(on_go_to)
+    self._destination_callback = destination_callback
     self._on_drive_click = on_drive
     self._on_alerts_click = on_alerts
     self._alert_count_callback = alert_count_callback
@@ -214,8 +251,8 @@ class MiciHomeLayout(Widget):
     return self._alert_count_callback() if self._alert_count_callback else 0
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    if rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._menu_button.rect):
-      return  # the menu button handles it
+    if any(rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), button.rect) for button in (self._menu_button, self._go_to_button)):
+      return  # the button handles it
     # alerts first, so they aren't missed. the driving screen is also a swipe away
     if self._alert_count() > 0:
       if self._on_alerts_click:
@@ -254,12 +291,17 @@ class MiciHomeLayout(Widget):
     self._status_label.set_color(theme().accent)
     self._status_label.render(rl.Rectangle(x + HOME_PADDING, y + 10, 400, 36))
 
+    destination = self._destination_callback() if self._destination_callback else None
+    if destination is not None:
+      self._destination_label.set_text(f"Directions to {destination}")
+      self._destination_label.render(rl.Rectangle(x + HOME_PADDING, y + 42, 400, 28))
+
     if self._version_text is not None:
       # the software menu also shows the branch and commit
       version, _, _, date = self._version_text
       self._version_label.set_text("  ".join(filter(None, (version, date))))
       self._version_label.set_color(theme().sub)
-      self._version_label.render(rl.Rectangle(x + 230, y + STATUS_CENTER_Y - 16, MENU_BOX.x - 230 - 14, 32))
+      self._version_label.render(rl.Rectangle(x + 200, y + STATUS_CENTER_Y - 16, GO_BOX.x - 200 - 14, 32))
 
     # status icons along the bottom
     usb_connected = ui_state.usb_connected
@@ -279,6 +321,8 @@ class MiciHomeLayout(Widget):
     self._status_bar_layout.render(rl.Rectangle(x + HOME_PADDING, y + STATUS_CENTER_Y - 18, 400, 36))
 
     self._menu_button.render(rl.Rectangle(x + MENU_TOUCH.x, y + MENU_TOUCH.y, MENU_TOUCH.width, MENU_TOUCH.height))
+
+    self._go_to_button.render(rl.Rectangle(x + GO_TOUCH.x, y + GO_TOUCH.y, GO_TOUCH.width, GO_TOUCH.height))
 
     # fade in from black
     if self._wake_start is not None:

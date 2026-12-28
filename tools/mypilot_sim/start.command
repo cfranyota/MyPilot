@@ -6,9 +6,16 @@ while (( $# )); do
   case $1 in
     --size) export SCALE=$2; shift ;;
     --shots) export SIM_SHOTS=${2:a}; shift ;;
+    --mapbox)
+      # a normal window, since pasting hidden text into Terminal is confusing
+      MAPBOX_TOKEN=$(osascript -e 'tell me to activate' -e 'text returned of (display dialog "Paste your Mapbox public token. It starts with pk. and is not saved." default answer "" with hidden answer with title "MyPilot simulator" buttons {"Cancel", "Start"} default button "Start")') || exit 1
+      MAPBOX_TOKEN=${MAPBOX_TOKEN//[[:space:]]/}
+      [[ $MAPBOX_TOKEN == pk.*.* ]] || { echo "That isn't a public token. It starts with pk. and has two dots."; exit 1; }
+      export SIM_PARKED=60  # time to search
+      export MAPBOX_TOKEN ;;
     --hidden) export SIM_HIDDEN=1 ;;
     --stop-after) export SIM_SECONDS=$2; shift ;;
-    *) echo "Options: --size 1-3, --shots folder, --stop-after seconds, --hidden"; exit 1 ;;
+    *) echo "Options: --size 1-3, --shots folder, --stop-after seconds, --hidden, --mapbox"; exit 1 ;;
   esac
   shift
 done

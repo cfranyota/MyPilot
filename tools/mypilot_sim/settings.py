@@ -30,6 +30,12 @@ if __name__ == "__main__":
     'BlindSpot': True,
     'NavigationEnabled': True,
     'NavDestination': {'latitude': 37.5, 'longitude': -121.92},
+    'NavPlaces': {
+      'home': {'name': '1 Sample St', 'address': 'Fremont, California 94538', 'latitude': 37.5, 'longitude': -121.92},
+      'work': None,
+      'favorites': [{'name': 'Gym', 'address': '200 Example Ave, Fremont, California 94538', 'latitude': 37.52, 'longitude': -121.95}],
+      'recents': [{'name': 'Sample Coffee', 'address': '35 Pretend Blvd, Milpitas, California 95035', 'latitude': 37.44, 'longitude': -121.9}],
+    },
     'CarParamsPersistent': CP.to_bytes(),
     'CarParamsSPPersistent': convert_to_capnp(CP_SP).to_bytes(),
   }.items():

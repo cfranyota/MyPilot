@@ -28,11 +28,14 @@ Run these in Terminal, from the project folder:
 - `tools/mypilot_sim/start.command --size 3`: how big the window is, from 1 to 3 (normally 2)
 - `--shots folder`: saves a picture every second
 - `--stop-after 90`: closes by itself after 90 seconds
+- `--mapbox`: asks for your own Mapbox token, then uses real streets and real address search. The token isn't saved. It stays parked for a
+  minute first, and the drive and route are still pretend
 - `--hidden`: no window, for use with `--shots` and `--stop-after`
 
 ## What isn't real
 
-- The map's streets are made up. There's no sound.
+- The map's streets are made up, and the route is the same wherever you go. There's no sound.
+- Address search gives made-up places and sends nothing. Search for "none" or "offline" to see those messages.
 - comma's own pictures that aren't downloaded show as plain rings.
 - It's less smooth than on a comma 4, and edges look rougher.
 - Settings you change are forgotten when you close it.

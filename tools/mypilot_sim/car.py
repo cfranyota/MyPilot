@@ -1,15 +1,17 @@
 """A pretend drive: 8 seconds parked, then 84 seconds with a lane change, a car ahead, a red alert and a stop. Repeats."""
 import math
+import os
 import time
 
 import numpy as np
 
 from openpilot.cereal import log, messaging
+from openpilot.common.params import Params
 
 MPH = 0.44704
 LONGITUDE, LATITUDE = -121.93, 37.49
 METERS_PER_DEGREE = 111320
-PARKED, DRIVE = 8.0, 84.0  # s
+PARKED, DRIVE = float(os.environ.get('SIM_PARKED', '8')), 84.0  # s
 DT = 0.02
 TURN = 1310  # m from the start
 ROUTE = [(0, -20), (0, 300), (-10, 500), (-10, 900), (60, 1300), (70, TURN), (700, 1330)]  # m east and north of the start
@@ -189,7 +191,7 @@ def send_plan(pm, drive: Drive):
   pm.send('driverStateV2', message('driverStateV2')[0])
 
 
-def send_navigation(pm, drive: Drive):
+def send_navigation(pm, drive: Drive, directions: bool):
   msg, calibration = message('extrinsicsCalibration')
   calibration.rpyCalib, calibration.height = [0.0, 0.0, 0.0], [1.22]
   calibration.calStatus = 'calibrated'
@@ -203,20 +205,21 @@ def send_navigation(pm, drive: Drive):
 
   msg, route = message('navRoute')
   east = METERS_PER_DEGREE * math.cos(math.radians(LATITUDE))
-  route.coordinates = [{'latitude': LATITUDE + y / METERS_PER_DEGREE, 'longitude': LONGITUDE + x / east} for x, y in ROUTE]
+  route.coordinates = [{'latitude': LATITUDE + y / METERS_PER_DEGREE, 'longitude': LONGITUDE + x / east} for x, y in ROUTE] if directions else []
   pm.send('navRoute', msg)
 
   msg, instruction = message('navInstruction')
   instruction.maneuverModifier = 'right'
   instruction.maneuverDistance = max(TURN - drive.distance, 0.0)
   instruction.timeRemaining = max(720 - drive.t * 4, 60)
+  msg.valid = directions
   pm.send('navInstruction', msg)
   pm.send('onroadEvents', message('onroadEvents', 0)[0])
 
 
 def main():
   pm = messaging.PubMaster(SERVICES)
-  drive = Drive()
+  drive, params = Drive(), Params()
   start, frame = time.monotonic(), 0
   while True:
     drive.update((time.monotonic() - start) % (PARKED + DRIVE) - PARKED)
@@ -229,7 +232,7 @@ def main():
       if frame % 3 == 0:
         send_plan(pm, drive)
       if frame % 15 == 0:
-        send_navigation(pm, drive)
+        send_navigation(pm, drive, params.get('NavDestination') is not None)
     frame += 1
     time.sleep(max(start + frame * DT - time.monotonic(), 0))
 

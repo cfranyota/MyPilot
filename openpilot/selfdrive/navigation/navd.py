@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-import os
-
 import numpy as np
 import requests
 
@@ -10,6 +8,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.navigation.helpers import latest_gps_source
+from openpilot.selfdrive.navigation.mapbox import MAPBOX_HOST, get_token
 from openpilot.selfdrive.navigation.route import along_path, local_meters
 
 REROUTE_DISTANCE = 25
@@ -50,9 +49,7 @@ class RouteEngine:
     self.recompute_hold = 0
     self.reroute_counter = 0
 
-    self.mapbox_token = os.environ.get("MAPBOX_TOKEN")
-    self.api = Api(self.params.get("DongleId")) if self.mapbox_token is None else None
-    self.mapbox_host = "https://api.mapbox.com" if self.mapbox_token is not None else API_HOST.rstrip('/') + '/v1/nav'
+    self.api = Api(self.params.get("DongleId"))
 
   def update(self):
     self.sm.update(0)
@@ -101,9 +98,10 @@ class RouteEngine:
     if lang is not None:
       lang = lang.replace('main_', '')
 
-    token = self.mapbox_token
-    if self.api is not None:
-      token = self.api.get_token()
+    # your own token if there is one, else comma's servers
+    token, host = get_token(self.params), MAPBOX_HOST
+    if token is None:
+      token, host = self.api.get_token(), API_HOST.rstrip('/') + '/v1/nav'
 
     params = {
       'access_token': token,
@@ -118,7 +116,7 @@ class RouteEngine:
       params['bearings'] = f"{(self.last_bearing + 360) % 360:.0f},90;"
 
     coords_str = ';'.join(f'{lon},{lat}' for lon, lat in (self.last_position, destination))
-    url = self.mapbox_host + '/directions/v5/mapbox/driving-traffic/' + coords_str
+    url = host + '/directions/v5/mapbox/driving-traffic/' + coords_str
     try:
       resp = requests.get(url, params=params, timeout=10)
       if resp.status_code != 200:
@@ -134,8 +132,9 @@ class RouteEngine:
         cloudlog.warning("Got empty route response")
         self.clear_route()
 
-    except requests.exceptions.RequestException:
-      cloudlog.exception("failed to get route")
+    except requests.exceptions.RequestException as e:
+      # the exception's text contains the token; keep it out of logs
+      cloudlog.error(f"failed to get route: {type(e).__name__}")
       self.clear_route()
 
   def send_instruction(self):

@@ -2,6 +2,7 @@ import time
 import raylib_nb as rl
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.ui.mici.layouts.home import MiciHomeLayout
+from openpilot.selfdrive.ui.mici.layouts.places import GoToPanel
 from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
 from openpilot.selfdrive.ui.mici.layouts.offroad_alerts import MiciOffroadAlerts
 from openpilot.selfdrive.ui.mici.onroad.augmented_road_view import AugmentedRoadView
@@ -33,11 +34,12 @@ class MiciMainLayout(Scroller):
     self._home_layout = MiciHomeLayout()
     self._alerts_layout = MiciOffroadAlerts()
     self._settings_layout = SettingsLayout()
+    self._go_to_panel = GoToPanel(self._on_directions_started)
     self._car_onroad_layout = AugmentedRoadView(bookmark_callback=self._on_bookmark_clicked)
     self._body_onroad_layout = BodyLayout()
 
     # Initialize widget rects
-    for widget in (self._home_layout, self._alerts_layout, self._settings_layout,
+    for widget in (self._home_layout, self._alerts_layout, self._settings_layout, self._go_to_panel,
                    self._car_onroad_layout, self._body_onroad_layout):
       # TODO: set parent rect and use it if never passed rect from render (like in Scroller)
       widget.set_rect(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
@@ -75,6 +77,8 @@ class MiciMainLayout(Scroller):
     self._alerts_layout.set_pairing_callback(self._settings_layout.show_pairing)
     self._home_layout.set_callbacks(
       on_settings=lambda: gui_app.push_widget(self._settings_layout),
+      on_go_to=lambda: gui_app.push_widget(self._go_to_panel),
+      destination_callback=lambda: self._go_to_panel.destination_name,
       on_drive=lambda: self._scroll_to(self._onroad_layout),
       on_alerts=lambda: gui_app.push_widget(self._alerts_layout),
       alert_count_callback=self._alerts_layout.active_alerts,
@@ -138,6 +142,9 @@ class MiciMainLayout(Scroller):
       # Screen turns off on timeout offroad, so pop immediately without animation
       gui_app.pop_widgets_to(self, instant=True)
       self._scroll_to(self._home_layout)
+
+  def _on_directions_started(self):
+    gui_app.pop_widgets_to(self, lambda: self._scroll_to(self._onroad_layout if ui_state.started else self._home_layout))
 
   def _on_bookmark_clicked(self):
     for service in ('bookmarkButton', 'userBookmark'):

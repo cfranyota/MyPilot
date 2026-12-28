@@ -14,7 +14,8 @@ for name in ('usb1', 'jeepney', 'jeepney.io', 'jeepney.io.blocking', 'jeepney.io
   sys.modules.setdefault(name, mock.MagicMock())
 
 import raylib_nb as rl
-from openpilot.system.ui.lib import application
+from openpilot.system.ui.lib import application, emoji
+from openpilot.selfdrive.navigation import places
 from openpilot.selfdrive.ui.mici.onroad import drawn_map, driver_state
 
 gui_app = application.gui_app
@@ -47,6 +48,8 @@ def load_image_or_ring(self, path, width=None, height=None, *args, **kwargs):
     with file.open('rb') as f:
       if not f.read(20).startswith(b'version https://git'):
         return load_image(self, path, width, height, *args, **kwargs)
+  if 'keyboard_background' in path:
+    return rl.gen_image_color(int(width), int(height), rl.Color(30, 30, 33, 255))
   w, h = 2 * int(width or 64), 2 * int(height or 64)
   image = rl.gen_image_color(w, h, rl.BLANK)
   if 'fade' not in path:
@@ -84,6 +87,17 @@ class SampleRoads:
             [(name, origin + np.array(point) * scale) for name, point in self.NAMES])
 
 
+def find_sample_places(query, near, params):
+  """Made-up addresses, so nothing you type is sent anywhere. Type "none" or "offline" to see those messages."""
+  time.sleep(1)
+  if 'none' in query.lower():
+    return [], places.NOT_FOUND
+  if 'offline' in query.lower():
+    return [], places.OFFLINE
+  return [places.Place(query.title() if i == 0 else f'{query.title()} {i + 1}', f'{100 * i + 10} Sample Rd, Fremont, California 94538',
+                       LATITUDE + 0.02 * (i + 1), LONGITUDE) for i in range(4)], ''
+
+
 def render(self):
   """Saves a picture every second and stops by itself, if asked to."""
   start, next_shot = time.monotonic(), 1
@@ -106,11 +120,14 @@ if __name__ == "__main__":
     SHOTS.mkdir(parents=True, exist_ok=True)
   if 'SIM_HIDDEN' in os.environ:
     rl.set_config_flags(rl.ConfigFlags.FLAG_WINDOW_HIDDEN)
+  emoji._emoji = lambda: {'\0': ''}  # the emoji pictures aren't downloaded here (Git LFS)
   GuiApplication._load_fonts = load_fonts
   GuiApplication._load_image_from_path = load_image_or_ring
   GuiApplication.render = render
   driver_state.glow_highlight_texture = lambda *args, **kwargs: gui_app.texture('hl_fade.png', 52, 52)
-  drawn_map.DrawnMap.__init__.__defaults__ = (SampleRoads,)
+  if 'MAPBOX_TOKEN' not in os.environ:
+    drawn_map.DrawnMap.__init__.__defaults__ = (SampleRoads,)
+    places.PlaceSearch.__init__.__defaults__ = (find_sample_places,)
 
   from openpilot.selfdrive.ui import ui
   ui.main()
