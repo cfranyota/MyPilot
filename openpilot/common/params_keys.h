@@ -106,6 +106,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Offroad_ConnectivityNeeded", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_ConnectivityNeededPrompt", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_ExcessiveActuation", {PERSISTENT, JSON}},
+    {"Offroad_JetlinkUnavailable", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_Pairing", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_Recalibration", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, JSON}},
     {"Offroad_TemperatureTooHigh", {CLEAR_ON_MANAGER_START, JSON}},
@@ -164,6 +165,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ScreenSleep", {PERSISTENT, INT, "2"}},  // index into SCREEN_SLEEP_MINUTES in selfdrive/ui/ui_state.py
     {"SideCars", {PERSISTENT, BOOL, "1"}},
     {"SoundSet", {PERSISTENT, INT, "0"}},  // index into SOUND_SETS in selfdrive/ui/sound_sets.py
+    // runs the large driving model on an iPhone, see jetlink_adapter.py. Jetlink writes the last two
+    {"JetlinkLink", {PERSISTENT, INT, "0"}},
+    {"JetlinkProgress", {CLEAR_ON_MANAGER_START, JSON}},
+    {"JetlinkSpec", {PERSISTENT, JSON}},
     {"TrafficMode", {PERSISTENT, BOOL, "0"}},  // MADMAX: follows closer at low speed, with any driving personality
     {"TrafficModePaused", {PERSISTENT, BOOL, "0"}},  // MADMAX is switched off with the lane keeping button
 

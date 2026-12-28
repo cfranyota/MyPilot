@@ -172,6 +172,10 @@ class DeveloperLayoutMici(CardPanel):
     for item in onroad_blocked_toggles:
       item.set_enabled(lambda: ui_state.is_offroad())
 
+    # Jetlink needs the same USB port
+    self._adb_toggle.set_enabled(lambda: ui_state.is_offroad() and not ui_state.jetlink_on)
+    self._adb_toggle.lock_reason = lambda: "Turn off Jetlink first. It uses the same USB port." if ui_state.jetlink_on else "Change this while the car is off."
+
     # Disable toggles that require not engaged
     for item in engaged_blocked_toggles:
       item.set_enabled(lambda: not ui_state.engaged)

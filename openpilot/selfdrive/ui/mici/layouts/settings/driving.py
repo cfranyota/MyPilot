@@ -9,6 +9,7 @@ from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
+from openpilot.selfdrive.ui.mici.layouts.settings.jetlink import JetlinkButton
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
@@ -62,6 +63,7 @@ class DrivingLayoutMici(CardPanel):
       (self._takeoff, "takeoff"),
       (self._madmax, "traffic"),
       (self._smooth_long, "slowing"),
+      (JetlinkButton(), "iphone"),
       (self._initial_cruise_speed, "speed"),
       (always_on_dm_toggle, "person"),
       (ldw_toggle, "lane"),

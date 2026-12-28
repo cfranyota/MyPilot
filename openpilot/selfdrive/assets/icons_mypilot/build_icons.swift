@@ -50,6 +50,7 @@ let icons: [(String, String, Int, Crop)] = [
   ("bookmark", "\(both(bookmark))|-M12 7v5M9.500 9.500h5", white, .tight),
   ("bookmark_fill", "+\(bookmark)|-\(bookmark)|xM12 7v5M9.500 9.500h5", white, .tight),
   ("phone", "\(both(R(6.5, 2.5, 11, 19, 2.5)))|XM4 3l17 18|-M4 3l17 18", white, .tight),
+  ("iphone", "\(both(R(6.5, 1.5, 11, 16.5, 2.5)))|-M10.700 4.500h2.600M12 18v4.500", white, .tight),
   ("eye", "+\(eye)|o\(C(12, 12, 3.8))|+\(C(12, 12, 1.8))", white, .tight),
   ("gpu", gpu, white, .tight), ("gpu_green", gpu, green, .tight), ("gpu_orange", gpu, orange, .tight),
 

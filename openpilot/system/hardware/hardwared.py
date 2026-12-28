@@ -12,6 +12,7 @@ from collections import OrderedDict, namedtuple
 import openpilot.cereal.messaging as messaging
 from openpilot.cereal import log
 from openpilot.cereal.services import SERVICE_LIST
+from openpilot import jetlink_adapter
 from openpilot.common.utils import strip_deprecated_keys
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
@@ -377,6 +378,9 @@ def hardware_thread(end_event, hw_queue) -> None:
 
     if show_alert:
       msg.deviceState.fanSpeedPercentDesired = 100
+
+    jetlink_problem = jetlink_adapter.hooks().reason()  # None while Jetlink is off
+    set_offroad_alert_if_changed("Offroad_JetlinkUnavailable", jetlink_problem is not None, extra_text=jetlink_problem)
 
     # *** registration check ***
     if not PC:

@@ -26,7 +26,7 @@ PY=$HERE/local/venv/bin/python
 if [[ ! -x $PY ]]; then
   echo "The simulator's parts are missing from $HERE/local. See README.md."; exit 1
 fi
-export PYTHONPATH="$PWD:$PWD/msgq_repo:$PWD/opendbc_repo:$PWD/rednose_repo:$PWD/tinygrad_repo:$HERE"
+export PYTHONPATH="$PWD:$PWD/msgq_repo:$PWD/opendbc_repo:$PWD/rednose_repo:$PWD/tinygrad_repo:$PWD/jetlink_repo:$HERE"
 export PYTHONDONTWRITEBYTECODE=1 BIG=0 OPENPILOT_PREFIX=mypilotsim$$
 
 zsh $HERE/build.sh || { echo "Couldn't prepare the simulator."; exit 1; }

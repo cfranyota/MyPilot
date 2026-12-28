@@ -71,6 +71,7 @@ function launch {
 
   # submodule package symlinks for PYTHONPATH imports on device.
   # on PC these come from editable installs via pyproject.toml / uv.
+  ln -sfn jetlink_repo/jetlink jetlink
   ln -sfn msgq_repo/msgq msgq
   ln -sfn opendbc_repo/opendbc opendbc
   ln -sfn rednose_repo/rednose rednose
@@ -79,6 +80,10 @@ function launch {
 
   # hardware specific init
   if [ -f /AGNOS ]; then
+    # with Jetlink on, don't draw power from the phone. Its process only starts later
+    if [ "$(cat /data/params/d/JetlinkLink 2>/dev/null || echo 0)" != "0" ]; then
+      sudo -n bash jetlink/comma/jetlink-root.sh boot /data/params/d/JetlinkLink &
+    fi
     agnos_init
   fi
 

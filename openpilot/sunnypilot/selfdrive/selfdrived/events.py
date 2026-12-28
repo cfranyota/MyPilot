@@ -183,4 +183,29 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       AlertStatus.normal, AlertSize.small,
       Priority.LOWER, VisualAlert.none, AudibleAlert.none, 2.),
   },
+
+  # the large driving model on an iPhone, see jetlink_adapter.py
+  EventNameSP.bigModelReady: {
+    ET.PERMANENT: Alert(
+      "Big Model Active",
+      "You can engage now",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventNameSP.bigModelWaiting: {
+    ET.PERMANENT: Alert(
+      "Big Model Ready",
+      "Turn cruise main off to switch",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOWER, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventNameSP.bigModelLost: {
+    ET.PERMANENT: Alert(
+      "TAKE CONTROL",
+      "Big model lost, small model is driving",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.warningSoft, .2),
+  },
 }

@@ -30,6 +30,7 @@ from openpilot.cereal.services import SERVICE_LIST
 from openpilot.cereal.visionipc import VisionStreamType
 from msgq.visionipc import VisionIpcClient, VisionBuf
 from opendbc.car.car_helpers import get_demo_car_params
+from openpilot import jetlink_adapter
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.params import Params
 from openpilot.common.hardware.usb import cable_connected, usb_host_connected
@@ -152,6 +153,7 @@ def compile_copy(tensor: Tensor) -> Callable[[], Tensor]:
 
 class ModelState:
   prev_desire: np.ndarray  # for tracking the rising edge of the pulse
+  frame_drop_ratio: float = 0.0  # only Jetlink reads this
 
   def __init__(self, cam_w: int, cam_h: int, chestnut: bool):
     jits = load_oob(modeld_pkl_path(chestnut), chestnut)
@@ -246,8 +248,9 @@ class ModelState:
 def main(demo=False):
   cloudlog.warning("modeld init")
 
-  # a cable is a chestnut on its way, unless a USB host is on it
-  CHESTNUT = chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected()))
+  jetlink = jetlink_adapter.hooks()
+  # a cable is a chestnut on its way, unless a USB host is on it or it's for Jetlink
+  CHESTNUT = chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected() and not jetlink_adapter.link_on()))
   if CHESTNUT:
     from tinygrad.runtime.ops_amd import AMDDevice
     AMDDevice.wait_timeout_ms = 3000
@@ -314,6 +317,11 @@ def main(demo=False):
   assert model is not None
   params.put_bool("ChestnutLoading", False)
   cloudlog.warning(f"models loaded in {time.monotonic() - st:.1f}s, modeld starting")
+
+  # before going realtime, or the threads this starts would be too. The small model drives until
+  # the iPhone is ready and nothing is engaged, and takes over again if the iPhone is lost
+  if small_model is not None and jetlink.prepare(CHESTNUT):
+    model = jetlink.attach(model, small_model, cam_w, cam_h)
 
   config_realtime_process(7, 54)
 
@@ -421,6 +429,7 @@ def main(demo=False):
     run_count = run_count + 1
 
     frame_drop_ratio = frames_dropped / (1 + frames_dropped)
+    model.frame_drop_ratio = frame_drop_ratio
 
     bufs = {name: buf_extra if 'big' in name else buf_main for name in model.vision_input_names}
     transforms = {name: model_transform_extra if 'big' in name else model_transform_main for name in model.vision_input_names}
@@ -453,6 +462,8 @@ def main(demo=False):
       model_output = None
     mt2 = time.perf_counter()
     model_execution_time = mt2 - mt1
+    if jetlink.handed_over(model):  # changing models costs a frame or two, which isn't lag
+      run_count = 0
 
     if model_output is not None:
       modelv2_send = messaging.new_message('modelV2')

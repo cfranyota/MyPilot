@@ -69,6 +69,10 @@
     "severity": 1,
     "_comment": "Set extra field to lateral or longitudinal."
   },
+  "Offroad_JetlinkUnavailable": {
+    "text": "Jetlink unavailable. The comma drives with its own model. %1",
+    "severity": 0
+  },
   "Offroad_Pairing": {
     "text": "Finish setup. Pair your device with comma connect to view recent drives and bookmarked routes.",
     "severity": -2,

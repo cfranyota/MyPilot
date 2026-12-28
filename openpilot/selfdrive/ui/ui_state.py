@@ -5,6 +5,7 @@ from collections.abc import Callable
 from enum import Enum
 from openpilot.cereal import messaging, log, custom
 from opendbc.car.structs import car
+from openpilot import jetlink_adapter
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.local_time import get_time_zone
 from openpilot.common.params import Params
@@ -45,6 +46,17 @@ class ChestnutState(Enum):
   LOADING = "loading"
   ACTIVE = "active"
   FAILED = "failed"
+
+
+# Jetlink's icon names, and what to show for them
+JETLINK_ICONS = {
+  'loading': ChestnutState.LOADING,
+  'uncompiled': ChestnutState.LOADING,  # nothing is prepared yet
+  'ready': ChestnutState.READY,
+  'waiting': ChestnutState.READY,
+  'active': ChestnutState.ACTIVE,
+  'failed': ChestnutState.FAILED,
+}
 
 
 class UIState:
@@ -122,6 +134,8 @@ class UIState:
     self.chestnut_active: bool | None = None
     self.chestnut_loading: bool = False
     self.chestnut_alert: bool = False
+    self.jetlink_on: bool = jetlink_adapter.link_on()
+    self.jetlink = None  # what Jetlink is doing, while it's on
     self.usb_connected: bool = False
     self.usb_connected_ts: float | None = None
     self.usb_disconnected_ts: float | None = None
@@ -234,7 +248,8 @@ class UIState:
       if self.started:
         self._started_frame = self.sm.frame
         self.started_time = time.monotonic()
-        self.chestnut_present = self.sm["deviceState"].chestnutPresent or (self.chestnut_compiled and self.usb_connected and not usb_host_connected())
+        self.chestnut_present = self.sm["deviceState"].chestnutPresent or \
+                                (self.chestnut_compiled and self.usb_connected and not usb_host_connected() and not self.jetlink_on)
 
       for callback in self._offroad_transition_callbacks:
         callback()
@@ -243,6 +258,13 @@ class UIState:
 
   def _update_chestnut_state(self) -> None:
     detected = self.sm["deviceState"].chestnutPresent
+    jetlink = self.jetlink
+    if jetlink is not None and jetlink.enabled:
+      model_seen = self.received_since_started("modelV2")
+      icon = jetlink.icon(self.started, model_seen, self.sm.alive["modelV2"] and self.sm["modelV2"].big, jetlink.running or 'none')
+      self.chestnut_state = ChestnutState.FAILED if jetlink.reason else JETLINK_ICONS.get(icon, ChestnutState.DISCONNECTED)
+      return
+
     if not self.started:
       self.chestnut_present = detected
       self.chestnut_state = (ChestnutState.FAILED if self.chestnut_alert else
@@ -323,6 +345,11 @@ class UIState:
         self.usb_connected = False
         self.usb_connected_ts = None
         self.usb_unknown = False
+
+    self.jetlink_on = jetlink_adapter.link_on()
+    self.jetlink = jetlink_adapter.hooks().status() if self.jetlink_on else None
+    if self.jetlink is not None and self.jetlink.present:
+      self.usb_unknown = False
 
 
 class Device:

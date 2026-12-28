@@ -365,6 +365,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     laneChangeSoonRight @27;
     madmaxOn @28;
     madmaxOff @29;
+    bigModelWaiting @30;
+    bigModelLost @31;
   }
 }
 
