@@ -47,6 +47,15 @@ class DrivingLayoutMici(CardPanel):
                                                     "Changes only while the car is off.")
     self._smooth_long.set_enabled(ui_state.is_offroad)
     self._smooth_long.set_visible(self._can_smooth_long)
+    # Prius TSS2 does not put the factory BSM message on the comma harness, so this polls the sensors
+    self._enhanced_bsm = BigParamControl("Read blind spots from the car", "ToyotaEnhancedBsm",
+                                         toggle_callback=restart_needed_callback,
+                                         description="Ask the car's blind spot sensors directly.\n" +
+                                                     "Needed on this Prius, which does not report them otherwise.\n" +
+                                                     "Works above 7 mph (11 km/h). Only turn this on if the car\n" +
+                                                     "has factory blind spot monitoring. Changes only while the car is off.")
+    self._enhanced_bsm.set_enabled(ui_state.is_offroad)
+    self._enhanced_bsm.set_visible(self._can_enhanced_bsm)
     ldw_toggle = BigParamControl("Lane departure warnings", "IsLdwEnabled",
                                  description="Warn when you drift across a detected lane line.\n" +
                                              "Only above 31 mph (50 km/h), with no turn signal.")
@@ -61,6 +70,7 @@ class DrivingLayoutMici(CardPanel):
       (self._takeoff, "takeoff"),
       (self._madmax, "traffic"),
       (self._smooth_long, "slowing"),
+      (self._enhanced_bsm, "blind_spot_left"),
       (self._initial_cruise_speed, "speed"),
       (always_on_dm_toggle, "person"),
       (ldw_toggle, "lane"),
@@ -70,6 +80,7 @@ class DrivingLayoutMici(CardPanel):
     # Toggle lists
     self._refresh_toggles = (
       ("ToyotaTSS2Smooth", self._smooth_long),
+      ("ToyotaEnhancedBsm", self._enhanced_bsm),
       ("TrafficMode", self._madmax),
       ("FasterTakeoff", self._takeoff),
       ("IsLdwEnabled", ldw_toggle),
@@ -91,6 +102,12 @@ class DrivingLayoutMici(CardPanel):
     # matches the cars that opendbc applies it to
     CP = ui_state.CP
     return CP is not None and CP.brand == "toyota" and bool(CP.flags & ToyotaFlags.TSS2) and ui_state.has_longitudinal_control
+
+  @staticmethod
+  def _can_enhanced_bsm() -> bool:
+    # matches the cars that opendbc applies it to
+    CP = ui_state.CP
+    return CP is not None and CP.brand == "toyota" and not bool(CP.flags & ToyotaFlags.SECOC)
 
   def _update_state(self):
     super()._update_state()

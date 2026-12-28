@@ -110,7 +110,7 @@ class SteeringLayoutMici(CardPanel):
 
   @staticmethod
   def _has_blind_spot_monitor() -> bool:
-    return ui_state.CP is not None and has_bsm(ui_state.CP, None)
+    return ui_state.CP is not None and has_bsm(ui_state.CP, ui_state.CP_SP)
 
   @staticmethod
   def _speed_options() -> list[str]:

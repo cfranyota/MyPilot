@@ -58,6 +58,7 @@ if __name__ == "__main__":
     'HasAcceptedTerms': terms_version,
     'CompletedTrainingVersion': training_version,
     'BlindSpot': True,
+    'ToyotaEnhancedBsm': True,
     'Compass': True,
     'LeadDetails': True,
     'SideCars': True,
