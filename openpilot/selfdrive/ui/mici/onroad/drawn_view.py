@@ -58,7 +58,11 @@ CAR_BASE = 0.945  # where the tires touch the road in the picture
 BRAKE_GLOW_SIZE = 2  # of the picture of the car, with the same middle
 BRAKE_GLOW = 0.8  # how strong the light around the lamps is, up to 1
 ROAD_FADE = (0.62, 0.42)  # from the bottom, where the road is gone and where it's full
+ROAD_START = (0.03, 0.16)  # from the bottom, where the glow next to the lane lines starts and where it's full
 PATH_START = (0.15, 0.38)  # from the bottom, where the path starts and where it's full, next to the picture of your car
+# blue along the outside of your lane lines while it controls the gas and brakes, in m from the middle of the line
+GLOW_SOLID, GLOW_END, GLOW_STEPS = 0.27, 0.68, 8
+GLOW_FADE = ((0.0, ROAD_START[0]), (1.0, ROAD_START[1]), (1.0, ROAD_FADE[1]), (0.0, ROAD_FADE[0]))  # how strong it is, from the bottom
 # the path's color by planned acceleration, stronger the more it speeds up or slows down
 PATH_ACCELS = (-2.0, -1.2, -0.5, -0.15, 0.2, 1.0)  # m/s^2
 PATH_COLORS = tuple(rl.Color(*color) for color in (
@@ -110,6 +114,15 @@ def draw_centered(texture: rl.Texture, x: float, y: float, color: rl.Color, size
                       rl.Vector2(width / 2, height / 2), rotation, color)
 
 
+def glow_layers(opacity: float) -> list[tuple[float, float]]:
+  """The width and opacity of each layer, widest first. On top of each other they go up evenly to the opacity next to the line."""
+  layers = []
+  for i in range(GLOW_STEPS):
+    distance = 1 - ((i + 0.5) / GLOW_STEPS) ** (1 / 1.4)  # drops quicker near the line, so the outside is soft
+    layers.append((GLOW_SOLID + (GLOW_END - GLOW_SOLID) * distance, opacity / (GLOW_STEPS - opacity * i)))
+  return layers
+
+
 class DrawnRoad(ModelRenderer):
   """The model's road, flat and seen from above and behind the car."""
   LINE_WIDTHS = (0.025, 0.055, 0.055, 0.025)
@@ -136,7 +149,7 @@ class DrawnRoad(ModelRenderer):
                                  [1.0, 0.0, CAMERA_DEPTH]]))
 
   def _visibility(self) -> float:
-    return 1.0  # the lane lines only turn gray while disengaged
+    return 1.0  # the lane lines always show
 
   def _update_raw_points(self, model):
     super()._update_raw_points(model)
@@ -164,10 +177,25 @@ class DrawnRoad(ModelRenderer):
     """Fill the road between two lines."""
     if len(left) < 2 or len(right) < 2:
       return
-    points = np.concatenate((left, right[::-1])).astype(np.float32)
-    points[:, 2] = 1.0
+    draw_polygon(self._rect, np.concatenate((self._to_screen(left)[0], self._to_screen(right)[0][::-1])), gradient=self._fade(color))
+
+  def _to_screen(self, line: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """On the road. Also returns how many pixels a meter to the right is at each point."""
+    points = np.column_stack((line[:, :2], np.ones(len(line))))
     projected = self._car_space_transform @ points.T
-    draw_polygon(self._rect, (projected[:2] / projected[2]).T.astype(np.float32) + self._draw_offset(), gradient=self._fade(color))
+    return (projected[:2] / projected[2]).T.astype(np.float32) + self._draw_offset(), (self._car_space_transform[0, 1] / projected[2]).astype(np.float32)
+
+  def _draw_glow(self, line: np.ndarray, side: int, opacity: float):
+    """Next to a lane line, on the outside of your lane."""
+    if len(line) < 2 or opacity < 1e-2:
+      return
+    color = theme().accent
+    gradient = Gradient((0.0, 1.0), (0.0, 0.0), [with_alpha(color, alpha) for alpha, _ in GLOW_FADE], [stop for _, stop in GLOW_FADE])
+    inside, meter = self._to_screen(line)
+    shape = np.concatenate((inside, inside[::-1]))
+    for width, layer in glow_layers(opacity):
+      shape[len(inside):, 0] = (inside[:, 0] + side * width * meter)[::-1]
+      draw_polygon(self._rect, shape, gradient=gradient, opacity=layer)
 
   def _lane(self, i: int) -> np.ndarray:
     """A lane line, or where it would be next to the path."""
@@ -195,13 +223,14 @@ class DrawnRoad(ModelRenderer):
         color = rl.Color(120, 122, 128, round(200 * float(np.clip(1 - std, 0, 1))))
         draw_polygon(self._rect, edge.projected_points + offset, gradient=self._fade(color))
 
-    on = theme().accent  # with the ripples, while it controls the gas and brakes
-    colors = {UIStatus.ENGAGED: on, UIStatus.LAT_ONLY: WHITE, UIStatus.LONG_ONLY: on, UIStatus.OVERRIDE: WHITE, UIStatus.DISENGAGED: GRAY}
-    own = self._status.color(colors)
+    # with the ripples, while it controls the gas and brakes
+    on = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY)
     for i, line in enumerate(self._lane_lines):
       if line.projected_points.size:
         prob = float(np.clip(self._lane_line_probs[i] / 0.7, 0, 1))
-        color = with_alpha(own, prob) if i in (1, 2) else rl.Color(150, 152, 158, round(255 * prob ** 0.5))
+        if i in (1, 2):
+          self._draw_glow(line.raw_points, -1 if i == 1 else 1, on * prob)
+        color = with_alpha(WHITE, prob) if i in (1, 2) else rl.Color(150, 152, 158, round(255 * prob ** 0.5))
         draw_polygon(self._rect, line.projected_points + offset, gradient=self._fade(color))
 
   def _planned_acceleration(self) -> np.ndarray:
@@ -587,6 +616,7 @@ class DrawnHud(Widget):
 
     self._draw_follow(x + 6, y + 170, steering, cruise)  # clear of the border
 
+    rl.draw_circle_v(rl.Vector2(x, y + 208), 15, with_alpha(rl.Color(10, 16, 24, 235), 1 - self._cover))  # the glow has the same blue
     self._confidence.render(rl.Rectangle(x - 15, y + 193, 30, 30))
     if self._cover > 1e-2:
       rl.draw_circle_v(rl.Vector2(x, y + 208), 11, with_alpha(WHITE, self._cover))

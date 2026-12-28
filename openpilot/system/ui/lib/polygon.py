@@ -55,8 +55,9 @@ def _gradient_ramp(gradient: Gradient, origin_rect: rl.Rectangle) -> tuple[np.nd
 
 
 def draw_polygon(origin_rect: rl.Rectangle, points: np.ndarray,
-                 color: Optional[rl.Color] = None, gradient: Gradient | None = None):  # noqa: UP045  # rl.Color is a function, so `rl.Color | None` fails
-  """Fill a polygon with a color or a gradient, by the nonzero winding rule"""
+                 color: Optional[rl.Color] = None, gradient: Gradient | None = None,  # noqa: UP045  # rl.Color is a function, so `rl.Color | None` fails
+                 opacity: float = 1.0):
+  """Fill a polygon with a color or a gradient, by the nonzero winding rule. opacity is for gradients, and keeps their ramp cached"""
   assert (color is not None) != (gradient is not None), "Either color or gradient must be provided"
   if len(points) < 3:
     return
@@ -64,6 +65,10 @@ def draw_polygon(origin_rect: rl.Rectangle, points: np.ndarray,
   pts = np.ascontiguousarray(points, dtype=np.float32)
   rl.cpu.target_raylib()
   if gradient is not None:
-    rl.cpu.polygon(pts, *_gradient_ramp(gradient, origin_rect))
+    ramp, *coefficients = _gradient_ramp(gradient, origin_rect)
+    if opacity < 1.0:
+      alpha = np.rint((ramp >> 24) * max(opacity, 0.0)).astype(np.uint32)
+      ramp = (ramp & 0xFFFFFF) | alpha << 24
+    rl.cpu.polygon(pts, ramp, *coefficients)
   elif color is not None:
     rl.cpu.polygon(pts, np.array([_pack(color)], np.uint32))
