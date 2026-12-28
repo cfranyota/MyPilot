@@ -170,7 +170,7 @@ ssh comma@192.168.1.50 'mkdir -p /data/mypilot_sounds'
 scp tools/mypilot_sim/local/my_sounds/*.wav comma@192.168.1.50:/data/mypilot_sounds/
 ```
 
-Then open Settings, Alerts, and pick "My sounds" on the Sounds card. The files are `engage.wav`, `disengage.wav`, `refuse.wav` and `chime.wav`, each 48 kHz, 16 bit, mono and up to 4 seconds. Cabin's sound plays for any that are missing.
+Restart the comma, then open Menu > Alerts and pick "Cabin" on the Sounds card. Your sounds play instead of Cabin's. The files are `engage.wav`, `disengage.wav`, `refuse.wav` and `chime.wav`, each 48 kHz, 16 bit, mono and up to 4 seconds. Cabin's sound plays for any that are missing.
 
 ## After the checks
 

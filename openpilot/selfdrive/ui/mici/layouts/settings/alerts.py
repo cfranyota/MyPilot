@@ -1,12 +1,12 @@
 from openpilot.selfdrive.ui.mici.widgets.button import BigMultiParamToggle, BigParamControl
 from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel
-from openpilot.selfdrive.ui.sound_sets import available_sets
+from openpilot.selfdrive.ui.sound_sets import SOUND_SETS
 
 
 class AlertsLayoutMici(CardPanel):
   def __init__(self):
     super().__init__()
-    self._sounds = BigMultiParamToggle("Sounds", "SoundSet", available_sets(),
+    self._sounds = BigMultiParamToggle("Sounds", "SoundSet", list(SOUND_SETS),
                                        description="Pick the chimes for everyday sounds, such as engage and disengage.\n" +
                                                    "Warnings and driver monitoring always sound like comma's.\n" +
                                                    "With the car on, the new set plays once when you pick it.")
@@ -26,6 +26,5 @@ class AlertsLayoutMici(CardPanel):
 
   def show_event(self):
     super().show_event()
-    self._sounds._options = available_sets()
     for toggle in self._toggles:
       toggle.refresh()

@@ -45,9 +45,7 @@ def test_warnings_never_change(player):
   assert pick(player, 0) and all(sound is COMMA for sound in player.loaded_sounds.values())
 
 
-def test_bad_choice_or_file_uses_commas(player, monkeypatch):
-  pick(player, 99)
-  assert all(sound is COMMA for sound in player.loaded_sounds.values())
+def test_missing_files_use_commas(player, monkeypatch):
   monkeypatch.setattr(sound_sets, 'SOUNDS_DIR', '/missing/')
   pick(player, 1)
   assert all(sound is COMMA for sound in player.loaded_sounds.values())
@@ -62,15 +60,16 @@ def write(path, samples, rate=48000):
 
 
 def test_my_sounds(player, tmp_path):
-  assert sound_sets.available_sets() == ["Comma", "Cabin"]
   pick(player, 1)
   cabin = dict(player.loaded_sounds)
   write(tmp_path / 'engage.wav', 9600)
   write(tmp_path / 'refuse.wav', 9600, rate=44100)
   write(tmp_path / 'chime.wav', 48000 * 5)
   (tmp_path / 'disengage.wav').write_bytes(b'not a sound')
-  assert sound_sets.available_sets() == list(SOUND_SETS)
-  pick(player, 2)
+  pick(player, 0)
+  assert all(sound is COMMA for sound in player.loaded_sounds.values())
+  pick(player, 2)  # an old choice, now Cabin
+  assert player.sound_set.index == 1
   assert len(player.loaded_sounds[AudibleAlert.engage]) == 9600 and player.loaded_sounds[AudibleAlert.engage].max() == pytest.approx(0.1, abs=1e-3)
   for key in (AudibleAlert.disengage, AudibleAlert.refuse, CHIME):  # wrong ones are Cabin's
     np.testing.assert_array_equal(player.loaded_sounds[key], cabin[key])

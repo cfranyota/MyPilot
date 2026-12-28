@@ -12,9 +12,10 @@ from openpilot.common.swaglog import cloudlog
 
 AudibleAlert = log.SelfdriveState.AudibleAlert
 
-SOUND_SETS = ("Comma", "Cabin", "My sounds")  # SoundSet is an index
+SOUND_SETS = ("Stock", "Cabin")  # SoundSet is an index
 SOUNDS_DIR = BASEDIR + "/openpilot/selfdrive/assets/sounds_mypilot/"
-# your own engage, disengage, refuse and chime.wav: 48 kHz, 16 bit, mono. Kept outside the project, so they're never uploaded and stay after updates
+# your own engage, disengage, refuse or chime.wav, played instead of Cabin's: 48 kHz, 16 bit, mono.
+# Kept outside the project, so they're never uploaded and stay after updates
 MY_SOUNDS_DIR = "/data/mypilot_sounds/" if COMMA_HARDWARE else BASEDIR + "/tools/mypilot_sim/local/my_sounds/"
 MAX_SECONDS = 4
 
@@ -22,11 +23,6 @@ CHIME = -3  # internal sound key, like soundd's
 SET_SOUNDS = {AudibleAlert.engage: "engage", AudibleAlert.disengage: "disengage", AudibleAlert.refuse: "refuse", CHIME: "chime"}
 # events that use comma's warning sound, but only tell you something
 CHIME_EVENTS = {"e2eChime", "laneChangeBlocked", "laneChangeRoadEdge"}
-
-
-def available_sets() -> list[str]:
-  mine = any(os.path.isfile(f"{MY_SOUNDS_DIR}{name}.wav") for name in SET_SOUNDS.values())
-  return list(SOUND_SETS if mine else SOUND_SETS[:-1])
 
 
 def read_sound(path: str, sample_rate: int) -> np.ndarray:
@@ -47,7 +43,7 @@ class SoundSet:
 
   def _read_param(self) -> int:
     index = self._params.get("SoundSet", return_default=True) or 0
-    return index if 0 <= index < len(SOUND_SETS) else 0
+    return min(max(index, 0), len(SOUND_SETS) - 1)  # there used to be a third set
 
   def apply(self, sounds: dict[int, np.ndarray], index: int):
     """Everything comes from the same set, and it's comma's if anything is wrong. openpilot can't engage without sounds."""
@@ -55,8 +51,7 @@ class SoundSet:
     if index:
       try:
         new = {key: read_sound(f"{SOUNDS_DIR}cabin_{name}.wav", self._sample_rate) for key, name in SET_SOUNDS.items()}
-        if index == SOUND_SETS.index("My sounds"):
-          new.update(self._read_mine())
+        new.update(self._read_mine())
       except Exception:
         cloudlog.exception("failed to load sound set")
         new = self._comma
