@@ -37,18 +37,12 @@ enum Crop {
   case box(Double, Double, Double, Double)  // x, y, width, height
 }
 let round = Crop.box(1.7, 1.7, 20.6, 20.6)  // spins, so its center stays put
-let road = "~M9 3h6l5 18H4z|-M9 3 4 21M15 3l5 18M12 6v2M12 11v2.500M12 17v3"
 
 let icons: [(String, String, Int, Crop)] = [
   ("wheel_solid", "-\(C(12, 12, 9))|-\(C(12, 12, 8.4))|+M3.500 11Q12 8.500 20.500 11L20 13.200Q15.500 13.500 14 20.500h-4Q8.500 13.500 4 13.200z", white, round),
   ("wheel", wheel, white, round), ("wheel_green", wheel, green, round),
-  // where dm_person.png has the head and shoulders, so the ring around it fits
-  ("driver", driver, white, .box(-1.42, -5.17, 26.67, 26.67)),
   ("person", driver, white, .tight), ("driver_green", driver, green, .tight), ("driver_orange", driver, orange, .tight),
   ("car", "\(both(car))|-M5 11.500h14M7.500 14.800h1M15.500 14.800h1", white, .tight),
-  // one road in three pieces, lit from far to near
-  ("distance_1", road, white, .box(2, 2, 20, 20.0 / 3)), ("distance_2", road, white, .box(2, 2 + 20.0 / 3, 20, 20.0 / 3)),
-  ("distance_3", road, white, .box(2, 2 + 40.0 / 3, 20, 20.0 / 3)),
   ("speed", "~M5 19a9.500 9.500 0 1 1 14 0z|-M5 19a9.500 9.500 0 1 1 14 0M12 14l4.500-5", white, .tight),
   ("turn_left", "~\(C(12, 12, 10))|+M11.500 6 5.500 12l6 6v-4h7v-4h-7z", white, .tight),
   ("blind_spot_left", "-\(R(13, 4, 7, 16, 3))|-M9 8a6 6 0 0 0 0 8M5.500 5.500a10 10 0 0 0 0 13", white, .tight),

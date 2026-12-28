@@ -10,6 +10,7 @@ from openpilot.common.local_time import get_time_zone
 from openpilot.common.params import Params
 from openpilot.common.realtime import drop_realtime
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.ui.mici.car_pictures import BUILT_IN, find_car
 from openpilot.selfdrive.ui.lib.prime_state import PrimeState
 from openpilot.selfdrive.ui.lib.notifications import Notifications
 from openpilot.system.ui.lib.application import gui_app
@@ -135,6 +136,7 @@ class UIState:
     self.personality_param: int = log.LongitudinalPersonality.standard
     self.is_body: bool | None = False
     self.CP: car.CarParams | None = None
+    self.car_id = BUILT_IN  # whose pictures to show
     self.CP_SP: custom.CarParamsSP | None = None
     self.light_sensor: float = -1.0
 
@@ -266,6 +268,10 @@ class UIState:
     index = self.params.get("ScreenSleep", return_default=True) or 0
     return SCREEN_SLEEP_MINUTES[index] if 0 <= index < len(SCREEN_SLEEP_MINUTES) else 0
 
+  def _find_car(self) -> str:
+    platform, vin = (self.CP.carFingerprint, self.CP.carVin) if self.CP is not None else ("", "")
+    return find_car(self.params.get("MyCar"), platform, vin)
+
   def update_params(self) -> None:
     # For slower operations
     # Update longitudinal control state
@@ -281,6 +287,7 @@ class UIState:
         self.CP_SP = messaging.log_from_bytes(CP_SP_bytes, custom.CarParamsSP)
         self.mads_limited = get_mads_limited_brands(self.CP, self.CP_SP, self.params)
 
+    self.car_id = self._find_car()
     self.recording_audio = self.params.get_bool("RecordAudio") and self.started
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)

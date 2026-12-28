@@ -11,6 +11,7 @@ from openpilot.system.ui.widgets.icon_widget import IconWidget
 from openpilot.system.ui.widgets.label import UnifiedLabel, gui_label
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
 from openpilot.selfdrive.navigation import NAVIGATION_RELEASED
+from openpilot.selfdrive.ui.mici.car_pictures import picture
 from openpilot.selfdrive.ui.mici.theme import INK, draw_card, theme
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
 
@@ -210,7 +211,7 @@ class MiciHomeLayout(Widget):
     self._mic_icon = IconWidget("icons_mypilot/microphone.png", (22, 32))
     self._body_icon = IconWidget("icons_mici/body.png", (38, 26))
 
-    self._car = gui_app.texture("icons_mypilot/home_car.png", 536, 240)
+    self._load_car()
     self._alerts_pill = AlertsPill()
     self._alerts_pill.set_visible(lambda: self._alert_count() > 0)
 
@@ -247,6 +248,10 @@ class MiciHomeLayout(Widget):
 
     self._wake_pending = True  # greet on boot
     self._wake_start: float | None = None
+
+  def _load_car(self):
+    self._car_id = ui_state.car_id
+    self._car = gui_app.texture(picture(self._car_id, "home_car.png"), 536, 240)
 
   def play_wake_animation(self):
     self._wake_pending = True
@@ -286,6 +291,8 @@ class MiciHomeLayout(Widget):
       self._wake_start = rl.get_time()
 
     x, y = self.rect.x, self.rect.y
+    if self._car_id != ui_state.car_id:
+      self._load_car()
     rl.draw_texture_ex(self._car, rl.Vector2(x, y), 0.0, 1.0, rl.WHITE)
 
     self._status_label.set_text(home_status(self._alert_count()))

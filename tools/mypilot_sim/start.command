@@ -14,9 +14,10 @@ while (( $# )); do
       [[ $MAPBOX_TOKEN == pk.*.* ]] || { echo "That isn't a public token. It starts with pk. and has two dots."; exit 1; }
       export SIM_PARKED=60  # time to search
       export MAPBOX_TOKEN ;;
+    --car) export SIM_CAR=$2; shift ;;
     --hidden) export SIM_HIDDEN=1 ;;
     --stop-after) export SIM_SECONDS=$2; shift ;;
-    *) echo "Options: --size 1-3, --shots folder, --stop-after seconds, --hidden, --mapbox"; exit 1 ;;
+    *) echo "Options: --size 1-3, --shots folder, --stop-after seconds, --hidden, --car platform, --mapbox"; exit 1 ;;
   esac
   shift
 done

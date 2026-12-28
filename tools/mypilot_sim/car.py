@@ -198,7 +198,7 @@ def send_plan(pm, drive: Drive):
 
   msg, radar = message('radarState')
   if drive.lead:
-    radar.leadOne = {'present': True, 'dRel': max(drive.gap, 2.0), 'yRel': 0.0, 'vRel': drive.lead_v - drive.v}
+    radar.leadOne = {'present': True, 'radar': True, 'dRel': max(drive.gap, 2.0), 'yRel': 0.0, 'vRel': drive.lead_v - drive.v}
   pm.send('radarState', msg)
 
   # cars in the next lanes: a truck you pass on the right, with two reflections, a faster car on the left, and a sign and an oncoming car that shouldn't show

@@ -62,9 +62,9 @@ class DriverStateRenderer(Widget):
       # Reduce size by 2x the current inset (1x on each side)
       cone_and_person_size = round(cone_and_person_size - current_inset * 2)
 
-    self._dm_person = gui_app.texture("icons_mypilot/driver.png", cone_and_person_size, cone_and_person_size)
+    self._dm_person = gui_app.texture("icons_mici/onroad/driver_monitoring/dm_person.png", cone_and_person_size, cone_and_person_size)
     self._dm_cone = gui_app.texture("icons_mici/onroad/driver_monitoring/dm_cone.png", cone_and_person_size, cone_and_person_size)
-    self._dm_person_highlight = glow_highlight_texture("icons_mypilot/driver.png", cone_and_person_size,
+    self._dm_person_highlight = glow_highlight_texture("icons_mici/onroad/driver_monitoring/dm_person.png", cone_and_person_size,
                                                        center=(64.42 / 128, 79 / 128), radius=(40.82 / 128, 49 / 128))
     self._dm_background = gui_app.texture("icons_mici/onroad/driver_monitoring/dm_background.png", int(self._rect.width), int(self._rect.height))
 

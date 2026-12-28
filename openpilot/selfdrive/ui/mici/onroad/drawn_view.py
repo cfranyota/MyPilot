@@ -11,7 +11,9 @@ from opendbc.car.structs import car
 from openpilot.common.constants import ACCELERATION_DUE_TO_GRAVITY, CV
 from openpilot.common.local_time import clock_text
 from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.selfdrive.ui.mici.car_pictures import picture
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
+from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.model_border import ModelBorder
 from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.mici.onroad.side_cars import SideCars
@@ -30,7 +32,6 @@ from openpilot.system.ui.widgets import Widget
 import itertools
 
 GearShifter = car.CarState.GearShifter
-MonitoringPolicy = log.DriverMonitoringState.MonitoringPolicy
 NetworkType = log.DeviceState.NetworkType
 
 WHITE = rl.Color(232, 233, 235, 255)
@@ -78,6 +79,8 @@ LABEL_LEFT, LABEL_RIGHT = 118, 364  # room for the distance and speed of the car
 LABEL_PERIOD = 0.5  # s, so the numbers don't flicker
 
 SIDE_X = 30  # middle of the column of icons
+FOLLOW_SIZE = (56, 34)  # px, the lanes, the car ahead and the distance bars
+STEER_GREEN = rl.Color(20, 234, 106, 255)
 MAX_POWER, MAX_REGEN = 90.0, 45.0  # kW, the ends of the gauge
 ARC_RADIUS = 66
 ARC_ZERO, ARC_TOP, ARC_BOTTOM = -8.0, -146.0, 56.0  # degrees, clockwise from the right
@@ -113,11 +116,7 @@ class DrawnRoad(ModelRenderer):
 
   def __init__(self):
     super().__init__()
-    self._car = gui_app.texture('icons_mypilot/car_rear.png', 120, 120)
-    self._car_braking = gui_app.texture('icons_mypilot/car_braking.png', 120, 120)
-    self._car_blinker_left = gui_app.texture('icons_mypilot/car_blinker_left.png', 120, 120)
-    self._car_blinker_right = gui_app.texture('icons_mypilot/car_blinker_right.png', 120, 120)
-    self._brake_glow = gui_app.texture('icons_mypilot/brake_glow.png', 120 * BRAKE_GLOW_SIZE, 120 * BRAKE_GLOW_SIZE)
+    self._load_car()
     self._ghost = gui_app.texture('icons_mypilot/ghost_car.png', GHOST_SIZE[0] * GHOST_SCALE, GHOST_SIZE[1] * GHOST_SCALE)
     self._ripple = gui_app.texture('icons_mypilot/ripple.png', *RIPPLE_SIZE)
     self._glow = gui_app.texture('icons_mypilot/car_glow.png', 120, 120)
@@ -334,6 +333,13 @@ class DrawnRoad(ModelRenderer):
     edges(back, front, 0.6)
     edges(back, back[1:] + back[:1], 0.9)
 
+  def _load_car(self):
+    self._car_id = ui_state.car_id
+    self._car, self._car_braking, self._car_blinker_left, self._car_blinker_right = (
+      gui_app.texture(picture(self._car_id, name), 120, 120)
+      for name in ('car_rear.png', 'car_braking.png', 'car_blinker_left.png', 'car_blinker_right.png'))
+    self._brake_glow = gui_app.texture(picture(self._car_id, 'brake_glow.png'), 120 * BRAKE_GLOW_SIZE, 120 * BRAKE_GLOW_SIZE)
+
   def _draw_ripples(self, x: float, y: float):
     """Move out from your car while openpilot controls the gas and brakes"""
     on = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY)
@@ -354,6 +360,8 @@ class DrawnRoad(ModelRenderer):
                   with_alpha(rl.WHITE, alpha), size * size_factor)
 
   def _render(self, rect: rl.Rectangle):
+    if self._car_id != ui_state.car_id:
+      self._load_car()
     super()._render(rect)
     x, y = rect.x + CENTER_X, rect.y + HORIZON_Y + CAMERA_HEIGHT * FOCAL / REAR_DEPTH
     rl.draw_texture_pro(self._glow, rl.Rectangle(0, 0, self._glow.width, self._glow.height), rl.Rectangle(x - 180, y - 140, 360, 150),
@@ -508,8 +516,16 @@ class DrawnHud(Widget):
     self._font_semi = gui_app.font(FontWeight.SEMI_BOLD)
     self._font_bold = gui_app.font(FontWeight.BOLD)
     self._wheel = gui_app.texture('icons_mypilot/wheel_solid.png', 40, 40)
-    self._driver = gui_app.texture('icons_mypilot/driver.png', 36, 36)
-    self._distance = [gui_app.texture(f'icons_mypilot/distance_{i}.png', 36, 12) for i in (1, 2, 3)]
+    self._driver = DriverStateRenderer(background=False)
+    self._driver.set_should_draw(True)
+    self._driver.set_show_under_alerts(True)
+    self._follow_lanes = gui_app.texture('icons_mypilot/follow_lanes.png', *FOLLOW_SIZE)
+    self._follow_car = gui_app.texture('icons_mypilot/follow_car.png', *FOLLOW_SIZE)
+    self._follow_bars = [gui_app.texture(f'icons_mypilot/follow_bar_{i}.png', *FOLLOW_SIZE) for i in (3, 2, 1)]  # from the top
+    self._steering_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
+    self._madmax_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
+    self._lead_filter = FirstOrderFilter(0.0, 0.2, 1 / gui_app.target_fps)
+    self._bar_filters = [FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps) for _ in self._follow_bars]
     self._gauge = gui_app.texture('icons_mypilot/gauge.png', 2 * (ARC_RADIUS + 6), 2 * (ARC_RADIUS + 6))
     # by how strong the signal is
     self._cell = [gui_app.texture(f'icons_mypilot/cell_{name}.png', 29, 20) for name in ('none', 'low', 'medium', 'high', 'full')]
@@ -549,7 +565,8 @@ class DrawnHud(Widget):
     """From the top: set speed, steering, driver monitoring, following distance and confidence."""
     sm = ui_state.sm
     car_state = sm['carState']
-    steering = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LAT_ONLY)
+    mads = sm['selfdriveStateSP'].mads
+    steering = self._steering_filter.update(float(mads.active if mads.available else sm['selfdriveState'].active))
     cruise = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY) + self._status.weight(UIStatus.OVERRIDE)
 
     has_speed = cruise > 1e-2 and 0 < car_state.vCruiseCluster < 255
@@ -558,21 +575,36 @@ class DrawnHud(Widget):
       set_speed = round(car_state.vCruiseCluster * (1.0 if ui_state.is_metric else CV.KPH_TO_MPH))
       draw_text(self._font_bold, str(set_speed), x, y + 29, 24 if set_speed < 100 else 19, with_alpha(WHITE, cruise))
 
-    draw_centered(self._wheel, x, y + 77, self._on_cover(lerp_color(DIM, theme().accent, steering)), rotation=-car_state.steeringAngleDeg)
+    draw_centered(self._wheel, x, y + 77, self._on_cover(lerp_color(DIM, STEER_GREEN, steering)), rotation=-car_state.steeringAngleDeg)
 
-    dm = sm['driverMonitoringState']
-    active = sm.valid['driverMonitoringState'] and dm.activePolicy == MonitoringPolicy.vision
-    watching = active and dm.visionPolicyState.awarenessPercent >= 95
-    draw_centered(self._driver, x, y + 122, self._on_cover(GREEN if watching else ORANGE if active else DIM))
+    # comma's own, the green part turns to where you look
+    self._driver.set_dimmed(0.0 if ui_state.always_on_dm else self._status.weight(UIStatus.DISENGAGED))
+    monitoring = ui_state.always_on_dm or ui_state.status != UIStatus.DISENGAGED
+    self._driver.set_warning(monitoring and self._cover < 0.5 and sm['driverMonitoringState'].alertLevel.raw >= 2)  # orange isn't readable on red
+    self._driver.set_position(x - self._driver.rect.width / 2, y + 123 - self._driver.rect.height / 2)
+    self._driver.render()
 
-    if ui_state.has_longitudinal_control:
-      lit = lerp_color(GRAY, RED if sm['selfdriveStateSP'].trafficMode else GREEN, cruise)  # MADMAX follows closer at low speed
-      for i, texture in enumerate(self._distance):
-        draw_centered(texture, x, y + 154 + 12 * i, self._on_cover(lit if i <= sm['selfdriveState'].personality.raw else with_alpha(DIM, 0.6)))
+    self._draw_follow(x + 6, y + 170, steering, cruise)  # clear of the border
 
     self._confidence.render(rl.Rectangle(x - 15, y + 193, 30, 30))
     if self._cover > 1e-2:
       rl.draw_circle_v(rl.Vector2(x, y + 208), 11, with_alpha(WHITE, self._cover))
+
+  def _draw_follow(self, x: float, y: float, steering: float, cruise: float):
+    """The lanes are green while it steers. The car is there while the radar sees one ahead, and the bars up to it are the following distance."""
+    sm = ui_state.sm
+    green = lerp_color(STEER_GREEN, RED, self._madmax_filter.update(float(ui_state.has_longitudinal_control and sm['selfdriveStateSP'].trafficMode)))
+    draw_centered(self._follow_lanes, x, y, self._on_cover(lerp_color(DIM, green, steering)))
+    lead = sm['radarState'].leadOne
+    seen = self._lead_filter.update(float(sm.valid['radarState'] and lead.present and lead.radar))
+    color = self._on_cover(lerp_color(DIM, green, cruise))
+    if seen > 1e-2:
+      draw_centered(self._follow_car, x, y, with_alpha(color, seen))
+    for i, (texture, shown) in enumerate(zip(self._follow_bars, self._bar_filters, strict=True)):
+      # the car's own cruise control keeps its own distance
+      alpha = seen * shown.update(float(ui_state.has_longitudinal_control and i <= sm['selfdriveState'].personality.raw))
+      if alpha > 1e-2:
+        draw_centered(texture, x, y, with_alpha(color, alpha))
 
   def _draw_corner(self, x: float, y: float):
     """The signal, distance and time from the right, and the compass on the left."""

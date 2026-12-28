@@ -1,4 +1,4 @@
-"""Settings for the simulated device: a 2022 Prius that finished setup, with a destination."""
+"""Settings for the simulated device: a 2022 Prius, or the car in SIM_CAR, that finished setup, with a destination."""
 import math
 import os
 import subprocess
@@ -13,7 +13,7 @@ from openpilot.common.version import terms_version, training_version
 from openpilot.selfdrive.car.helpers import convert_to_capnp
 from openpilot.system.drivestatsd import Drive, add_counts, local_day
 
-CAR = 'TOYOTA_PRIUS_TSS2'
+CAR = os.environ.get('SIM_CAR', 'TOYOTA_PRIUS_TSS2')
 
 
 def git(*args: str) -> str:
@@ -47,7 +47,8 @@ if __name__ == "__main__":
   os.makedirs('/tmp/msgq_' + os.environ['OPENPILOT_PREFIX'], exist_ok=True)
   interface = interfaces[CAR]
   CP = interface.get_non_essential_params(CAR)
-  CP.flags |= ToyotaFlags.HAS_BSM.value
+  if CP.brand == 'toyota':
+    CP.flags |= ToyotaFlags.HAS_BSM.value
   CP_SP = interface.get_non_essential_params_sp(CP, CAR)
   params = Params()
   for key, value in {

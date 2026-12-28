@@ -158,6 +158,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LanePosition", {PERSISTENT, INT, "2"}},  // index into LANE_POSITIONS in controls/lib/lane_centering.py
     {"LeadDetails", {PERSISTENT, BOOL, "1"}},
     {"ModelBorder", {PERSISTENT, BOOL, "1"}},
+    {"MyCar", {PERSISTENT, STRING}},  // an id in selfdrive/ui/mici/cars.json, or nothing for the car openpilot finds
     {"MyPilotTheme", {PERSISTENT, INT, "0"}},  // index into THEMES in selfdrive/ui/mici/theme.py
     {"OneLaneChange", {PERSISTENT, BOOL, "0"}},
     {"ScreenSleep", {PERSISTENT, INT, "2"}},  // index into SCREEN_SLEEP_MINUTES in selfdrive/ui/ui_state.py

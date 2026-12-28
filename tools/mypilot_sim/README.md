@@ -40,6 +40,7 @@ Run these in Terminal, from the project folder:
 - `--stop-after 90`: closes by itself after 90 seconds
 - `--mapbox` (only when navigation is on): asks for your own Mapbox token, then uses real streets and real address search. The token isn't saved. It stays parked for a
   minute first, and the drive and route are still pretend
+- `--car HONDA_CIVIC_BOSCH`: pretend to be another car, by the name openpilot has for it. Its pictures come from `local/car_photos/pictures`
 - `--hidden`: no window, for use with `--shots` and `--stop-after`
 
 ## What isn't real
