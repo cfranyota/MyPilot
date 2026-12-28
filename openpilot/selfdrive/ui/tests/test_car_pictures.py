@@ -39,6 +39,15 @@ def test_every_shared_platform_has_one_main_car_a_year():
       assert not any(a is not b and a.years[0] <= b.years[1] and b.years[0] <= a.years[1] and a.model == b.model for b in cars), platform
 
 
+def test_cars_with_pictures_have_all_of_them():
+  folders = {folder.name for folder in (ASSETS / "cars").iterdir() if folder.is_dir()}
+  assert len(folders) == 146 and folders <= set(all_cars())
+  for car_id in folders:
+    assert has_pictures(car_id), car_id
+    # real pictures, not placeholders for ones stored elsewhere
+    assert all(Path(picture(car_id, name)).read_bytes()[:4] == b"\x89PNG" for name in PICTURES), car_id
+
+
 def test_your_prius_keeps_your_photos(pictures):
   assert find_car(None, "TOYOTA_PRIUS_TSS2") == BUILT_IN
   assert all((ASSETS / picture(BUILT_IN, name)).is_file() for name in PICTURES)

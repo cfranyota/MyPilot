@@ -2,8 +2,8 @@
 The pictures of your car: from behind on the driving screen, and from the front on the home page.
 
 The car is found by itself, or picked in Look > My car. cars.json lists the cars openpilot supports.
-The photos aren't part of this project. Each car has a folder of them on the device, named after its id in cars.json,
-and cars without one get the pictures in icons_mypilot, a Prius.
+Each has a folder of pictures in assets/cars, named after its id in cars.json. Cars without one get the pictures in
+icons_mypilot, a Prius.
 """
 import json
 import os
@@ -12,7 +12,6 @@ from functools import cache
 from pathlib import Path
 
 from openpilot.common.basedir import BASEDIR
-from openpilot.common.hardware import PC
 
 BUILT_IN = "toyota_prius_2021"  # its pictures are in icons_mypilot
 PICTURES = ("car_rear.png", "car_braking.png", "car_blinker_left.png", "car_blinker_right.png", "brake_glow.png", "home_car.png")
@@ -44,7 +43,7 @@ def all_cars() -> dict[str, Car]:
 
 
 def pictures_root() -> Path:
-  return Path(os.environ.get("CAR_PICTURES") or (Path(BASEDIR) / "tools/mypilot_sim/local/car_photos/pictures" if PC else "/data/mypilot/cars"))
+  return Path(os.environ.get("CAR_PICTURES") or Path(BASEDIR) / "openpilot/selfdrive/assets/cars")
 
 
 def has_pictures(car_id: str) -> bool:
