@@ -30,12 +30,14 @@ export PYTHONDONTWRITEBYTECODE=1 BIG=0 OPENPILOT_PREFIX=mypilotsim$$
 zsh $HERE/build.sh || { echo "Couldn't prepare the simulator."; exit 1; }
 # its own settings and messages, removed when it closes
 finish() {
-  [[ -n $CAR ]] && kill $CAR 2>/dev/null
+  [[ -n $CAR ]] && kill $CAR $STATS 2>/dev/null
   rm -rf "$HOME/.comma$OPENPILOT_PREFIX" "/tmp/msgq_$OPENPILOT_PREFIX"
 }
 trap finish EXIT; trap 'exit 130' INT TERM HUP
 $PY $HERE/settings.py || exit 1
 $PY $HERE/car.py > $HERE/local/car.log 2>&1 &
 CAR=$!
+$PY -m openpilot.system.drivestatsd > $HERE/local/stats.log 2>&1 &
+STATS=$!
 echo "Starting. Close the window to stop."
 $PY $HERE/window.py

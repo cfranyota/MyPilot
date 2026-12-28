@@ -3,6 +3,7 @@ import raylib_nb as rl
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.ui.mici.layouts.home import MiciHomeLayout
 from openpilot.selfdrive.ui.mici.layouts.places import GoToPanel
+from openpilot.selfdrive.ui.mici.layouts.stats import StatsLayout
 from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
 from openpilot.selfdrive.ui.mici.layouts.offroad_alerts import MiciOffroadAlerts
 from openpilot.selfdrive.ui.mici.onroad.augmented_road_view import AugmentedRoadView
@@ -31,6 +32,7 @@ class MiciMainLayout(Scroller):
     self._ignition_off_time = time.monotonic()  # home already greets on boot
 
     # Initialize widgets
+    self._stats_layout = StatsLayout()
     self._home_layout = MiciHomeLayout()
     self._alerts_layout = MiciOffroadAlerts()
     self._settings_layout = SettingsLayout()
@@ -39,17 +41,19 @@ class MiciMainLayout(Scroller):
     self._body_onroad_layout = BodyLayout()
 
     # Initialize widget rects
-    for widget in (self._home_layout, self._alerts_layout, self._settings_layout, self._go_to_panel,
+    for widget in (self._stats_layout, self._home_layout, self._alerts_layout, self._settings_layout, self._go_to_panel,
                    self._car_onroad_layout, self._body_onroad_layout):
       # TODO: set parent rect and use it if never passed rect from render (like in Scroller)
       widget.set_rect(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
 
     self._scroller.add_widgets([
+      self._stats_layout,
       self._home_layout,
       self._car_onroad_layout,
       self._body_onroad_layout,
     ])
     self._scroller.set_reset_scroll_at_show(False)
+    self._scroller.scroll_panel.set_offset(-gui_app.width)  # start at home
 
     # Disable scrolling when onroad is interacting with bookmark
     self._scroller.set_scrolling_enabled(lambda: not self._car_onroad_layout.is_swiping_left())
@@ -79,12 +83,13 @@ class MiciMainLayout(Scroller):
       on_settings=lambda: gui_app.push_widget(self._settings_layout),
       on_go_to=lambda: gui_app.push_widget(self._go_to_panel),
       destination_callback=lambda: self._go_to_panel.destination_name,
+      on_stats=lambda: self._scroll_to(self._stats_layout),
       on_drive=lambda: self._scroll_to(self._onroad_layout),
       on_alerts=lambda: gui_app.push_widget(self._alerts_layout),
       alert_count_callback=self._alerts_layout.active_alerts,
       alert_icon_callback=self._alerts_layout.highest_severity_icon,
     )
-    for layout in (self._car_onroad_layout, self._body_onroad_layout):
+    for layout in (self._stats_layout, self._car_onroad_layout, self._body_onroad_layout):
       layout.set_click_callback(lambda: self._scroll_to(self._home_layout))
 
     device.add_interactive_timeout_callback(self._on_interactive_timeout)

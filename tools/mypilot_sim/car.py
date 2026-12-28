@@ -186,6 +186,7 @@ def send_plan(pm, drive: Drive):
 
   msg, monitoring = message('driverMonitoringState')
   monitoring.activePolicy = 'vision'
+  monitoring.alertLevel = 'three' if 68 <= t < 70.5 else 'two' if 38 <= t < 41 else 'none'
   monitoring.visionPolicyState.awarenessPercent = 60 if 38 <= t < 41 or 67 <= t < 70.5 else 100
   pm.send('driverMonitoringState', msg)
   pm.send('driverStateV2', message('driverStateV2')[0])

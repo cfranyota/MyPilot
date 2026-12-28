@@ -6,6 +6,10 @@ Runs the real comma 4 screen in a window on this Mac, with a pretend 2022 Prius 
 
 Click and drag with the mouse where you'd touch the screen. After you change the UI's code, close the simulator and start it again.
 
+## Your stats
+
+It starts with a made-up week of driving. Each pretend drive is added when the car turns off, with one hard stop at the end.
+
 ## The drive
 
 It's parked for the first 8 seconds, so you can see the home screen and open the menus. Then it drives for 84 seconds, and repeats:

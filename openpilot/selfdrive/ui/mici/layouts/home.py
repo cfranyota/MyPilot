@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import datetime
 import math
 
 from openpilot.cereal import log
@@ -20,7 +19,9 @@ STATUS_CENTER_Y = 212
 MENU_BOX = rl.Rectangle(456, 180, 68, 48)
 MENU_TOUCH = rl.Rectangle(450, 150, 86, 90)  # bigger than the box, so it's easy to hit
 GO_BOX = rl.Rectangle(376, 180, 68, 48)
-GO_TOUCH = rl.Rectangle(354, 150, 96, 90)
+GO_TOUCH = rl.Rectangle(370, 150, 80, 90)
+STATS_BOX = rl.Rectangle(296, 180, 68, 48)
+STATS_TOUCH = rl.Rectangle(280, 150, 90, 90)
 
 WAKE_FADE = 0.8  # s
 
@@ -168,6 +169,17 @@ class GoToButton(BoxButton):
     rl.draw_texture_ex(self._icon, rl.Vector2(x - self._icon.width / 2, y - self._icon.height / 2), 0.0, 1.0, color)
 
 
+class StatsButton(BoxButton):
+  """Goes to the stats page, which is also a swipe away"""
+  def __init__(self):
+    super().__init__(STATS_BOX, STATS_TOUCH)
+    self._icon = gui_app.texture("icons_mypilot/stats.png", 27, 27)
+
+  def _render(self, rect: rl.Rectangle):
+    x, y = self._draw_box(rect, INK)
+    rl.draw_texture_ex(self._icon, rl.Vector2(x - self._icon.width / 2, y - self._icon.height / 2), 0.0, 1.0, INK)
+
+
 def home_status(alert_count: int) -> str:
   if ui_state.panda_type == log.PandaState.PandaType.unknown:
     return "Starting up"
@@ -188,8 +200,6 @@ class MiciHomeLayout(Widget):
     self._on_drive_click: Callable | None = None
     self._on_alerts_click: Callable | None = None
     self._alert_count_callback: Callable[[], int] | None = None
-
-    self._version_text = self._get_version_text()
 
     self._usb_icon = IconWidget("icons_mypilot/usb.png", (20, STATUS_HEIGHT))
     self._chestnut_icon = IconWidget("icons_mypilot/gpu_green.png", (38, STATUS_HEIGHT))
@@ -220,14 +230,17 @@ class MiciHomeLayout(Widget):
     self._go_to_button = self._child(GoToButton())
     self._go_to_button.set_enabled(lambda: self.enabled)
     self._go_to_button.set_touch_valid_callback(self._touch_valid)
+
+    self._stats_button = self._child(StatsButton())
+    self._stats_button.set_enabled(lambda: self.enabled)
+    self._stats_button.set_touch_valid_callback(self._touch_valid)
+
     self._destination_callback: Callable[[], str | None] | None = None
     self._destination_label = UnifiedLabel("", font_size=20, font_weight=FontWeight.MEDIUM, text_color=INK, wrap_text=False,
                                            alignment_vertical=TextAlignmentVertical.MIDDLE)
 
     self._status_label = UnifiedLabel("", font_size=24, font_weight=FontWeight.SEMI_BOLD, wrap_text=False,
                                       alignment_vertical=TextAlignmentVertical.MIDDLE)
-    self._version_label = UnifiedLabel("", font_size=19, font_weight=FontWeight.ROMAN, wrap_text=False, alignment=TextAlignment.RIGHT,
-                                       alignment_vertical=TextAlignmentVertical.MIDDLE)
 
     self._wake_pending = True  # greet on boot
     self._wake_start: float | None = None
@@ -238,9 +251,11 @@ class MiciHomeLayout(Widget):
   def set_callbacks(self, on_settings: Callable | None = None, on_drive: Callable | None = None, on_alerts: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
                     alert_icon_callback: Callable[[], rl.Texture | None] | None = None,
-                    on_go_to: Callable | None = None, destination_callback: Callable[[], str | None] | None = None):
+                    on_go_to: Callable | None = None, on_stats: Callable | None = None,
+                    destination_callback: Callable[[], str | None] | None = None):
     self._menu_button.set_click_callback(on_settings)
     self._go_to_button.set_click_callback(on_go_to)
+    self._stats_button.set_click_callback(on_stats)
     self._destination_callback = destination_callback
     self._on_drive_click = on_drive
     self._on_alerts_click = on_alerts
@@ -251,7 +266,8 @@ class MiciHomeLayout(Widget):
     return self._alert_count_callback() if self._alert_count_callback else 0
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    if any(rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), button.rect) for button in (self._menu_button, self._go_to_button)):
+    if any(rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), button.rect)
+           for button in (self._menu_button, self._go_to_button, self._stats_button)):
       return  # the button handles it
     # alerts first, so they aren't missed. the driving screen is also a swipe away
     if self._alert_count() > 0:
@@ -259,24 +275,6 @@ class MiciHomeLayout(Widget):
         self._on_alerts_click()
     elif self._on_drive_click:
       self._on_drive_click()
-
-  def _get_version_text(self) -> tuple[str, str, str, str] | None:
-    version = ui_state.params.get("Version")
-    branch = ui_state.params.get("GitBranch")
-    commit = ui_state.params.get("GitCommit")
-
-    if not all((version, branch, commit)):
-      return None
-
-    commit_date_raw = ui_state.params.get("GitCommitDate")
-    try:
-      # GitCommitDate format from get_commit_date(): '%ct %ci' e.g. "'1708012345 2024-02-15 ...'"
-      unix_ts = int(commit_date_raw.strip("'").split()[0])
-      date_str = datetime.datetime.fromtimestamp(unix_ts).strftime("%b %d")
-    except (ValueError, IndexError, TypeError, AttributeError):
-      date_str = ""
-
-    return version, branch, commit[:7], date_str
 
   def _render(self, _):
     # start once home is actually on screen, e.g. after swiping past boot alerts
@@ -295,13 +293,6 @@ class MiciHomeLayout(Widget):
     if destination is not None:
       self._destination_label.set_text(f"Directions to {destination}")
       self._destination_label.render(rl.Rectangle(x + HOME_PADDING, y + 42, 400, 28))
-
-    if self._version_text is not None:
-      # the software menu also shows the branch and commit
-      version, _, _, date = self._version_text
-      self._version_label.set_text("  ".join(filter(None, (version, date))))
-      self._version_label.set_color(theme().sub)
-      self._version_label.render(rl.Rectangle(x + 200, y + STATUS_CENTER_Y - 16, GO_BOX.x - 200 - 14, 32))
 
     # status icons along the bottom
     usb_connected = ui_state.usb_connected
@@ -323,6 +314,8 @@ class MiciHomeLayout(Widget):
     self._menu_button.render(rl.Rectangle(x + MENU_TOUCH.x, y + MENU_TOUCH.y, MENU_TOUCH.width, MENU_TOUCH.height))
 
     self._go_to_button.render(rl.Rectangle(x + GO_TOUCH.x, y + GO_TOUCH.y, GO_TOUCH.width, GO_TOUCH.height))
+
+    self._stats_button.render(rl.Rectangle(x + STATS_TOUCH.x, y + STATS_TOUCH.y, STATS_TOUCH.width, STATS_TOUCH.height))
 
     # fade in from black
     if self._wake_start is not None:
