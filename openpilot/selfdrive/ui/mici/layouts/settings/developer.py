@@ -1,10 +1,11 @@
 import threading
 from collections.abc import Callable
 from openpilot.common.time_helpers import system_time_valid
+from openpilot.selfdrive.navigation import NAVIGATION_RELEASED
 from openpilot.selfdrive.navigation.mapbox import TOKEN_PARAM, check_token, valid_token
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigToggle, BigParamControl, TextRow
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigInputDialog, BigConfirmationDialog
-from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
+from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel, ListPanel
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
@@ -70,9 +71,9 @@ class MapboxTokenButton(BigButton):
     self.refresh()
 
 
-class DeveloperLayoutMici(ListPanel):
+class DeveloperLayoutMici(CardPanel):
   def __init__(self):
-    super().__init__("Developer")
+    super().__init__()
     self._ssh_fetcher = SshKeyFetcher(ui_state.params)
 
     def github_username_callback(username: str):
@@ -132,17 +133,17 @@ class DeveloperLayoutMici(ListPanel):
                                               toggle_callback=lambda checked: (gui_app.set_show_touches(checked), gui_app.set_show_fps(checked)),
                                               description="Show touch locations and the UI frame rate.")
 
-    self.add_rows([
-      self._adb_toggle,
-      self._ssh_toggle,
-      self._ssh_keys_btn,
-      self._joystick_toggle,
-      self._long_maneuver_toggle,
-      self._lat_maneuver_toggle,
-      self._alpha_long_toggle,
-      self._debug_mode_toggle,
-      self._navigation_toggle,
-      self._mapbox_btn,
+    self.add_cards([
+      (self._adb_toggle, "usb"),
+      (self._ssh_toggle, "ssh"),
+      (self._ssh_keys_btn, "key"),
+      (self._joystick_toggle, "joystick"),
+      (self._long_maneuver_toggle, "speed"),
+      (self._lat_maneuver_toggle, "wheel"),
+      (self._alpha_long_toggle, "slowing"),
+      (self._debug_mode_toggle, "stats"),
+      (self._navigation_toggle, "pin"),
+      (self._mapbox_btn, "key"),
     ])
 
     # Toggle lists
@@ -163,6 +164,9 @@ class DeveloperLayoutMici(ListPanel):
     # Hide non-release toggles on release builds
     for item in release_blocked_toggles:
       item.set_visible(not ui_state.is_release)
+    if not NAVIGATION_RELEASED:
+      self._navigation_toggle.set_visible(False)
+      self._mapbox_btn.set_visible(False)
 
     # Disable toggles that require offroad
     for item in onroad_blocked_toggles:
@@ -185,7 +189,8 @@ class DeveloperLayoutMici(ListPanel):
 
   def show_event(self):
     super().show_event()
-    self._mapbox_btn.refresh()
+    if NAVIGATION_RELEASED:
+      self._mapbox_btn.refresh()
     self._update_toggles()
 
   def _update_toggles(self):

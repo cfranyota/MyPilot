@@ -3,16 +3,16 @@ from openpilot.selfdrive.ui.mici.layouts.settings.network.esim_ui import EsimUI
 from openpilot.selfdrive.ui.mici.layouts.settings.network.wifi_ui import WifiUIMici
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigMultiToggle, BigParamControl, BigToggle
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigInputDialog
-from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
+from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.cellular_manager import CellularManager
 from openpilot.system.ui.lib.wifi_manager import WifiManager, Network, MeteredType
 
 
-class NetworkLayoutMici(ListPanel):
+class NetworkLayoutMici(CardPanel):
   def __init__(self):
-    super().__init__("Network")
+    super().__init__()
 
     self._wifi_manager = WifiManager()
     self._wifi_manager.set_active(False)
@@ -91,17 +91,15 @@ class NetworkLayoutMici(ListPanel):
     self._cellular_metered_btn = BigParamControl("Metered cellular", "GsmMetered", description="Prevent large uploads over the cellular connection.")
 
     # Main scroller ----------------------------------
-    self.add_rows([
-      self._wifi_button,
-      self._esim_button,
-      self._network_metered_btn,
-      self._tethering_toggle_btn,
-      self._tethering_password_btn,
-      # /* Advanced settings
-      self._roaming_btn,
-      self._apn_btn,
-      self._cellular_metered_btn,
-      # */
+    self.add_cards([
+      (self._wifi_button, None),
+      (self._esim_button, None),
+      (self._network_metered_btn, "stats"),
+      (self._tethering_toggle_btn, "hotspot"),
+      (self._tethering_password_btn, "key"),
+      (self._roaming_btn, "roaming"),
+      (self._apn_btn, "edit"),
+      (self._cellular_metered_btn, "cell_full"),
     ])
 
   def _update_state(self):

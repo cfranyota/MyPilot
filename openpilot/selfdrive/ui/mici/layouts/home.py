@@ -10,6 +10,7 @@ from openpilot.system.ui.widgets.layouts import HBoxLayout
 from openpilot.system.ui.widgets.icon_widget import IconWidget
 from openpilot.system.ui.widgets.label import UnifiedLabel, gui_label
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
+from openpilot.selfdrive.navigation import NAVIGATION_RELEASED
 from openpilot.selfdrive.ui.mici.theme import INK, draw_card, theme
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
 
@@ -20,8 +21,9 @@ MENU_BOX = rl.Rectangle(456, 180, 68, 48)
 MENU_TOUCH = rl.Rectangle(450, 150, 86, 90)  # bigger than the box, so it's easy to hit
 GO_BOX = rl.Rectangle(376, 180, 68, 48)
 GO_TOUCH = rl.Rectangle(370, 150, 80, 90)
-STATS_BOX = rl.Rectangle(296, 180, 68, 48)
-STATS_TOUCH = rl.Rectangle(280, 150, 90, 90)
+# next to the menu while there's no pin
+STATS_BOX = rl.Rectangle(296, 180, 68, 48) if NAVIGATION_RELEASED else GO_BOX
+STATS_TOUCH = rl.Rectangle(280, 150, 90, 90) if NAVIGATION_RELEASED else GO_TOUCH
 
 WAKE_FADE = 0.8  # s
 
@@ -228,6 +230,7 @@ class MiciHomeLayout(Widget):
     self._menu_button.set_touch_valid_callback(self._touch_valid)
 
     self._go_to_button = self._child(GoToButton())
+    self._go_to_button.set_visible(NAVIGATION_RELEASED)
     self._go_to_button.set_enabled(lambda: self.enabled)
     self._go_to_button.set_touch_valid_callback(self._touch_valid)
 
@@ -289,7 +292,7 @@ class MiciHomeLayout(Widget):
     self._status_label.set_color(theme().accent)
     self._status_label.render(rl.Rectangle(x + HOME_PADDING, y + 10, 400, 36))
 
-    destination = self._destination_callback() if self._destination_callback else None
+    destination = self._destination_callback() if NAVIGATION_RELEASED and self._destination_callback else None
     if destination is not None:
       self._destination_label.set_text(f"Directions to {destination}")
       self._destination_label.render(rl.Rectangle(x + HOME_PADDING, y + 42, 400, 28))

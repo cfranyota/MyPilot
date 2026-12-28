@@ -211,7 +211,7 @@ class ModelRenderer(BaseModelRenderer):
         line = ll.raw_points
         y = np.interp(d_stop, line[:, 0], line[:, 1]) - path_y if prob > LANE_LINE_PROB and len(line) else default
         edges.append(f.update(y))
-      self._stop_point.bar = self._get_lead_bar(lane, d_stop, 0.0, edges)
+      self._stop_point.bar = self._get_lead_bar(lane, d_stop, -path_y, edges)
 
   def _get_lead_bar(self, lane, d_rel, y_rel, edges=(-LEAD_BAR_WIDTH / 2, LEAD_BAR_WIDTH / 2)):
     # bar on the road behind the lead, following the lane

@@ -10,9 +10,10 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
+from openpilot.selfdrive.controls.lib.speed_settings import JERK_FACTORS, SpeedSettings, Takeoff, TrafficGap, get_max_accel
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
@@ -23,10 +24,10 @@ A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 
 
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN):
-  target_accel = np.clip(v_cruise - v_ego, a_min, ACCEL_MAX)
+def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN, a_max=ACCEL_MAX, jerk_up=1.0):
+  target_accel = np.clip(v_cruise - v_ego, a_min, a_max)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
-  target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + j_cruise * dt))
+  target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + jerk_up * j_cruise * dt))
 
   return target_accel
 
@@ -39,6 +40,9 @@ class LongitudinalPlanner:
     self.dt = dt
     self.accel_boost = AccelBoost()
     self.curve_speed = CurveSpeed(dt)
+    self.speed_settings = SpeedSettings()
+    self.traffic_gap = TrafficGap(dt)
+    self.takeoff = Takeoff(dt)
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
@@ -73,6 +77,7 @@ class LongitudinalPlanner:
       self.a_cruise = self.output_a_target
       self.accel_boost.reset()
       self.curve_speed.reset()
+      self.takeoff.reset()
 
     # Prevent divergence, smooth in current v_ego
     self.v_desired_filter.x = max(0.0, self.v_desired_filter.update(v_ego))
@@ -80,10 +85,11 @@ class LongitudinalPlanner:
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
 
-    self.mpc.set_weights(prev_accel_constraint, personality=personality)
+    self.mpc.set_weights(prev_accel_constraint, personality=personality, quick=self.takeoff.active)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality)
+      t_follow = self.traffic_gap.update(self.speed_settings.traffic, v_ego, get_T_FOLLOW(personality))
+      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality, t_follow=t_follow)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], personality=personality)
@@ -108,10 +114,15 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
+    profile = self.speed_settings.profile
+    self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min,
+                                     a_max=get_max_accel(profile, v_ego), jerk_up=JERK_FACTORS[profile])
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    # the larger of the two boosts, they don't add up
+    takeoff_boost = self.takeoff.update(self.speed_settings.faster_takeoff, sm['carState'], sm['radarState'].leadOne,
+                                        output_a_target_e2e, output_should_stop_e2e)
+    output_a_target_e2e = max(self.accel_boost.update(sm, output_a_target_e2e, curve_offset, profile), output_a_target_e2e + takeoff_boost)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),

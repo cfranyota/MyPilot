@@ -2,8 +2,8 @@ from collections.abc import Callable
 
 from openpilot.common.local_time import TIME_ZONES
 from openpilot.selfdrive.ui.mici.theme import THEMES, set_theme, theme
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigMultiToggle, BigParamControl
-from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigMultiParamToggle, BigMultiToggle, BigParamControl
+from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel, ListPanel
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
 
@@ -37,9 +37,9 @@ class TimeZoneButton(BigButton):
     self.refresh()
 
 
-class LookLayoutMici(ListPanel):
+class LookLayoutMici(CardPanel):
   def __init__(self):
-    super().__init__("Look")
+    super().__init__()
     self._theme = BigMultiToggle("Color theme", [t.name for t in THEMES], select_callback=set_theme,
                                  description="Colors for the menus and the driving view.\n" +
                                              "Warnings stay orange and red in every theme.")
@@ -47,10 +47,19 @@ class LookLayoutMici(ListPanel):
       BigParamControl("Blind spot display", "BlindSpot",
                       description="Turn the lane next to you red when a car is in your blind spot.\n" +
                                   "Needs a car with blind spot monitoring."),
+      BigMultiParamToggle("Screen sleep", "ScreenSleep", ["Off", "1 minute", "5 minutes", "10 minutes"],
+                          description="Turn the screen off after a while of driving.\n" +
+                                      "Alerts, turn signals and a tap turn it back on."),
+      BigParamControl("Car ahead", "LeadDetails", description="Show how far away the car ahead is, and its speed."),
+      BigParamControl("Next lane cars", "SideCars",
+                      description="Show moving cars ahead of you in the next lanes.\n" +
+                                  "The radar only sees ahead, so always check your blind spots."),
+      BigParamControl("Compass", "Compass", description="Show which way you're heading, once GPS knows."),
       BigParamControl("Metric units", "IsMetric", toggle_callback=self._on_metric, description="Show speeds in km/h."),
       TimeZoneButton(),
     ]
-    self.add_rows([self._theme, *self._toggles])
+    icons = ("look", "blind_spot_left", "sleep", "lead_distance", "side_cars", "compass", "speed", "recent")
+    self.add_cards(list(zip([self._theme, *self._toggles], icons, strict=True)))
 
   @staticmethod
   def _on_metric(state: bool):

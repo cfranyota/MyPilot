@@ -13,6 +13,8 @@ LONGITUDE, LATITUDE = -121.93, 37.49
 METERS_PER_DEGREE = 111320
 PARKED, DRIVE = float(os.environ.get('SIM_PARKED', '8')), 84.0  # s
 DT = 0.02
+PARAMS = Params()
+AUTO_LANE_CHANGE = PARAMS.get_bool('AutoLaneChange')
 TURN = 1310  # m from the start
 ROUTE = [(0, -20), (0, 300), (-10, 500), (-10, 900), (60, 1300), (70, TURN), (700, 1330)]  # m east and north of the start
 
@@ -29,7 +31,7 @@ MODEL_X = [float(x) for x in np.linspace(0, 10, 33) ** 2]
 MODEL_T = [(i / 32) ** 2 * 10 for i in range(33)]
 SERVICES = ['modelV2', 'extrinsicsCalibration', 'selfdriveState', 'selfdriveStateSP', 'carState', 'longitudinalPlan', 'radarState', 'carOutput',
             'controlsState', 'vehicleParameters', 'driverMonitoringState', 'driverStateV2', 'deviceState', 'pandaStates', 'carStateSP', 'carControl',
-            'gpsLocation', 'navRoute', 'navInstruction', 'managerState', 'onroadEvents']
+            'gpsLocation', 'radarTracks', 'navRoute', 'navInstruction', 'managerState', 'onroadEvents']
 
 
 class Drive:
@@ -103,12 +105,16 @@ def send_car(pm, drive: Drive):
   state.enabled = state.active = drive.engaged
   state.engageable = True
   state.state = 'enabled' if drive.engaged else 'disabled'
-  state.personality = 'standard'
+  traffic = PARAMS.get_bool('TrafficMode') and PARAMS.get_bool('TrafficModeActive')
+  state.personality = PARAMS.get('LongitudinalPersonality', return_default=True)
+  if AUTO_LANE_CHANGE and 30 <= t < 32:
+    drive.alert = ('Changing Lanes Left Soon', '', Status.normal, 'small', 'laneChangeSoonLeft/warning')
   if drive.alert is not None:
     state.alertText1, state.alertText2, state.alertStatus, state.alertSize, state.alertType = drive.alert
   pm.send('selfdriveState', msg)
 
   msg, state_sp = message('selfdriveStateSP')
+  state_sp.trafficMode = traffic
   state_sp.mads.available = True
   state_sp.mads.enabled = state_sp.mads.active = drive.steering
   state_sp.mads.state = 'enabled' if drive.steering else 'disabled'
@@ -184,6 +190,13 @@ def send_plan(pm, drive: Drive):
     radar.leadOne = {'present': True, 'dRel': max(drive.gap, 2.0), 'yRel': 0.0, 'vRel': drive.lead_v - drive.v}
   pm.send('radarState', msg)
 
+  # cars in the next lanes: a truck you pass on the right, with two reflections, a faster car on the left, and a sign and an oncoming car that shouldn't show
+  msg, tracks = message('radarTracks')
+  tracks.points = [{'trackId': i, 'dRel': d, 'yRel': y - drive.curve * d * d, 'vRel': v - drive.v} for i, d, y, v in (
+    (1, 90 - 5.0 * (t - 8), -3.6, drive.v - 5.0), (2, 95 - 5.0 * (t - 8), -3.4, drive.v - 5.0), (3, 12 + 4.0 * (t - 40), 3.6, drive.v + 4.0),
+    (4, 60 - drive.distance % 60, -4.5, 0.0), (5, 80 - (t * 40) % 80, 4.5, -20.0)) if 0 < d < 120]
+  pm.send('radarTracks', msg)
+
   msg, monitoring = message('driverMonitoringState')
   monitoring.activePolicy = 'vision'
   monitoring.alertLevel = 'three' if 68 <= t < 70.5 else 'two' if 38 <= t < 41 else 'none'
@@ -202,6 +215,7 @@ def send_navigation(pm, drive: Drive, directions: bool):
   msg, gps = message('gpsLocation')
   gps.latitude, gps.longitude = LATITUDE + drive.distance / METERS_PER_DEGREE, LONGITUDE
   gps.speed, gps.hasFix = drive.v, True
+  gps.bearingDeg = 0.0 if drive.t < 20 else 315.0
   pm.send('gpsLocation', msg)
 
   msg, route = message('navRoute')

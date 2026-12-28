@@ -1,25 +1,25 @@
 import itertools
+import math
 import raylib_nb as rl
 from collections.abc import Callable, Sequence
 from typing import Union
 
 from openpilot.selfdrive.ui.mici.theme import BACKGROUND, INK, draw_background, draw_card, theme, with_alpha
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, ROW_ICON_SIZE, ROW_WIDTH, TextRow
-from openpilot.system.ui.lib.application import FontWeight, TextAlignment, TextAlignmentVertical, gui_app
+from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.system.ui.lib.application import FontWeight, TextAlignment, TextAlignmentVertical, gui_app, MousePos
+from openpilot.system.ui.lib.scroll_panel2 import ScrollState
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel
-from openpilot.system.ui.widgets.nav_widget import NavWidget
 from openpilot.system.ui.widgets.scroller import NavScroller
 
-GRID_COLUMNS = 2
-GRID_ROWS = 3
-GRID_GAP = 6
-GRID_X, GRID_MARGIN = 196, 8  # your car is to the left of the tiles
-TILE_LINE = 2
-
-CAR_CENTER = (96, 132)
-CAR_SIZE, CAR_GLOW_SIZE = 156, 250
+CARDS_PER_PAGE = 2
+CARD_MARGIN, CARD_GAP = 8, 8
+CARD_TOP, CARD_HEIGHT = 16, 204
+BACK_BAR_SIZE = (70, 5)
+PAGE_TURN_DISTANCE = 45  # px of swipe that turns the page
+PAGE_MARK_Y, PAGE_MARK_WIDTH, PAGE_MARK_PITCH = 230, 20, 27
 
 PANEL_COLUMN_WIDTH = 112
 PANEL_PAD = 5
@@ -89,57 +89,85 @@ class ListPanel(NavScroller):
         rl.draw_rectangle_rec(rl.Rectangle(below.rect.x, below.rect.y - 1, below.rect.width, 1.5), color)
 
 
-class MenuTile(Widget):
-  def __init__(self, title: str, draw_icon: Callable[[float, float, rl.Color], None], on_click: Callable[[], None], quiet: bool = False):
-    super().__init__()
-    self._draw_icon = draw_icon
-    self._quiet = quiet
-    self._click_delay = 0.075
-    self._label = UnifiedLabel(title, 25, FontWeight.SEMI_BOLD, INK, alignment_vertical=TextAlignmentVertical.MIDDLE, wrap_text=False)
-    self.set_click_callback(on_click)
-
-  def _render(self, rect: rl.Rectangle):
-    t = theme()
-    if self.is_pressed:
-      draw_card(rect, t.card_pressed, 15)
-    if not self._quiet:
-      # raylib draws the outline outside the rectangle
-      inner = rl.Rectangle(rect.x + TILE_LINE, rect.y + TILE_LINE, rect.width - 2 * TILE_LINE, rect.height - 2 * TILE_LINE)
-      rl.draw_rectangle_rounded_lines_ex(inner, 2 * 13 / inner.height, 10, TILE_LINE, with_alpha(t.sub, 0.7))
-    self._draw_icon(rect.x + 16, rect.y + rect.height / 2, t.sub if self._quiet else t.accent)
-    self._label.render(rl.Rectangle(rect.x + 62, rect.y, rect.width - 66, rect.height))
-
-
-class MenuGrid(NavWidget):
-  """Your car, with every menu next to it"""
+class CardPage(Widget):
+  """Two cards next to each other, or one as wide as the screen"""
   def __init__(self):
     super().__init__()
-    self._car = gui_app.texture("icons_mypilot/car_rear.png", CAR_SIZE, CAR_SIZE)
-    self._car_glow = gui_app.texture("icons_mypilot/car_glow.png", CAR_GLOW_SIZE, CAR_GLOW_SIZE)
-    self._title = UnifiedLabel("MyPilot", 25, FontWeight.BOLD, INK, alignment_vertical=TextAlignmentVertical.MIDDLE, wrap_text=False)
-    self._tiles: list[MenuTile] = []
+    self.cards: list[BigButton] = []
+    self.set_visible(lambda: len(self.cards) > 0)
+    self.set_rect(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
 
-  def add_tile(self, title: str, draw_icon: Callable[[float, float, rl.Color], None], on_click: Callable[[], None], quiet: bool = False):
-    assert len(self._tiles) < GRID_COLUMNS * GRID_ROWS
-    tile = self._child(MenuTile(title, draw_icon, on_click, quiet))
-    tile.set_enabled(lambda: self.enabled and not self.is_dismissing)
-    self._tiles.append(tile)
+  def _handle_mouse_release(self, mouse_pos: MousePos):
+    super()._handle_mouse_release(mouse_pos)
+    # locked cards don't get touches
+    card = next((card for card in self.cards if not card.enabled and rl.check_collision_point_rec(rl.Vector2(*mouse_pos), card.rect)), None)
+    if card is None:
+      return
+    if card.lock_reason is not None:
+      reason = card.lock_reason()
+    else:
+      reason = "Change this while the car is off." if ui_state.started else "This isn't available right now."
+    # dialogs are made of these pages too, so import late
+    from openpilot.selfdrive.ui.mici.widgets.dialog import SettingDescriptionDialog
+    gui_app.push_widget(SettingDescriptionDialog(card.text, f"{reason}\n{card.description}"))
 
   def _render(self, rect: rl.Rectangle):
-    draw_page(rect)
-    x, y = rect.x + CAR_CENTER[0], rect.y + CAR_CENTER[1]
-    rl.draw_texture_ex(self._car_glow, rl.Vector2(x - CAR_GLOW_SIZE / 2, y + 24 - CAR_GLOW_SIZE / 2), 0.0, 1.0, rl.WHITE)
-    rl.draw_texture_ex(self._car, rl.Vector2(x - CAR_SIZE / 2, y - CAR_SIZE / 2), 0.0, 1.0, rl.WHITE)
-    self._title.render(rl.Rectangle(rect.x + 18, rect.y + 8, GRID_X - 26, 36))
-
-    width = (rect.width - GRID_X - GRID_MARGIN - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
-    height = (rect.height - 2 * GRID_MARGIN - GRID_GAP * (GRID_ROWS - 1)) / GRID_ROWS
-    for i, tile in enumerate(self._tiles):
-      row, column = divmod(i, GRID_COLUMNS)
-      tile.render(rl.Rectangle(rect.x + GRID_X + column * (width + GRID_GAP), rect.y + GRID_MARGIN + row * (height + GRID_GAP), width, height))
+    width = (rect.width - 2 * CARD_MARGIN - CARD_GAP * (len(self.cards) - 1)) / len(self.cards)
+    for i, card in enumerate(self.cards):
+      card.set_parent_rect(rect)
+      card.render(rl.Rectangle(rect.x + CARD_MARGIN + i * (width + CARD_GAP), rect.y + CARD_TOP, width, CARD_HEIGHT))
 
 
-def texture_icon(path: str, size: int = 34) -> Callable[[float, float, rl.Color], None]:
-  """A white icon tinted with the theme, centered vertically on y"""
-  texture = gui_app.texture(path, size, size)
-  return lambda x, y, color: rl.draw_texture_ex(texture, rl.Vector2(x, y - texture.height / 2), 0.0, 1.0, color)
+class CardPanel(NavScroller):
+  """Pages of two big cards, laid out like StarPilot's menus. Swipe sideways for more, and down to go back"""
+  def __init__(self):
+    super().__init__(horizontal=True, snap_items=True, spacing=0, pad=0, scroll_indicator=False, edge_shadows=False)
+    self._nav_bar.set_rect(rl.Rectangle(0, 0, *BACK_BAR_SIZE))
+    self._nav_bar.FADE_AFTER_SECONDS = math.inf  # there's no back arrow, so it stays
+    self._cards: list[BigButton] = []
+    self._pages: list[CardPage] = []
+    self._swipe_page: int | None = None  # the page a swipe started on
+
+  def add_cards(self, cards: Sequence[tuple[BigButton, str | None]]):
+    """Each with the name of its icon, or None for the button's own"""
+    for card, icon in cards:
+      card.set_card(icon)
+      if len(self._cards) % CARDS_PER_PAGE == 0:
+        self._pages.append(CardPage())
+        self._scroller.add_widget(self._pages[-1])
+      self._cards.append(self._child(card))
+      # not while swiping, which every page knows
+      card.set_touch_valid_callback(self._pages[0]._touch_valid)
+
+  def _update_state(self):
+    super()._update_state()
+    # pages are as wide as the screen, so don't wait for half of one like the scroller does
+    panel, width = self._scroller.scroll_panel, gui_app.width
+    if panel.state in (ScrollState.PRESSED, ScrollState.MANUAL_SCROLL):
+      if self._swipe_page is None:
+        self._swipe_page = round(-panel.get_offset() / width)
+    elif self._swipe_page is not None:
+      moved = -panel.get_offset() - self._swipe_page * width
+      turn = 0 if abs(moved) < PAGE_TURN_DISTANCE else 1 if moved > 0 else -1
+      page = min(max(self._swipe_page + turn, 0), sum(page.is_visible for page in self._pages) - 1)
+      self._swipe_page = None
+      self._scroller.scroll_to(panel.get_offset() + page * width, smooth=True)
+
+  def _layout(self):
+    super()._layout()
+    # cards come and go, so the ones after them move up
+    visible = [card for card in self._cards if card.is_visible]
+    for i, page in enumerate(self._pages):
+      page.cards = visible[i * CARDS_PER_PAGE:(i + 1) * CARDS_PER_PAGE]
+
+  def _render(self, rect: rl.Rectangle):
+    super()._render(rect)
+    count = sum(page.is_visible for page in self._pages)
+    if count < 2:
+      return
+    x = rect.x + (rect.width - count * PAGE_MARK_PITCH + PAGE_MARK_PITCH - PAGE_MARK_WIDTH) / 2
+    y = rect.y + PAGE_MARK_Y
+    for i in range(count):
+      draw_card(rl.Rectangle(x + i * PAGE_MARK_PITCH, y - 1.5, PAGE_MARK_WIDTH, 3), with_alpha(theme().sub, 0.45), 1.5)
+    page = min(max(-self._scroller.scroll_panel.get_offset() / rect.width, 0), count - 1)
+    draw_card(rl.Rectangle(x + page * PAGE_MARK_PITCH, y - 2.5, PAGE_MARK_WIDTH, 5), theme().accent, 2.5)

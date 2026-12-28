@@ -16,6 +16,7 @@ from openpilot.common.realtime import config_realtime_process, Priority, Ratekee
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
+from openpilot.selfdrive.controls.lib.speed_settings import next_personality
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
@@ -139,6 +140,8 @@ class SelfdriveD:
     self.logged_comm_issue = None
     self.not_running_prev = None
     self.personality = self._personality_param = self.params.get("LongitudinalPersonality", return_default=True)
+    self.traffic_allowed = self.params.get_bool("TrafficMode")
+    self.traffic_mode = self._traffic_param = self.params.get_bool("TrafficModeActive")
     self.recalibrating_seen = False
     self.startup_cruise_checked = False
     self.dm_lockout_set = False
@@ -351,6 +354,8 @@ class SelfdriveD:
       elif (self.sm['modelDataV2SP'].leftLaneChangeEdgeBlock and direction == LaneChangeDirection.left) or \
            (self.sm['modelDataV2SP'].rightLaneChangeEdgeBlock and direction == LaneChangeDirection.right):
         self.events_sp.add(EventNameSP.laneChangeRoadEdge)
+      elif self.sm['modelDataV2SP'].laneChangeSoon:
+        self.events_sp.add(EventNameSP.laneChangeSoonLeft if direction == LaneChangeDirection.left else EventNameSP.laneChangeSoonRight)
       else:
         if direction == LaneChangeDirection.left:
           self.events.add(EventName.preLaneChangeLeft)
@@ -499,8 +504,9 @@ class SelfdriveD:
     # Decrement personality on distance button press
     if self.CP.openpilotLongitudinalControl:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
-        self.personality = (self.personality - 1) % 3
+        self.personality, self.traffic_mode = next_personality(self.personality, self.traffic_mode and self.traffic_allowed, self.traffic_allowed)
         self.params.put('LongitudinalPersonality', self.personality)
+        self.params.put_bool('TrafficModeActive', self.traffic_mode)
         self.events.add(EventName.personalityChanged)
 
   def data_sample(self):
@@ -559,7 +565,7 @@ class SelfdriveD:
     if self.enabled or (ET.NO_ENTRY not in types and (ET.ENABLE in types or ET.USER_DISABLE in types)):
       clear_event_types.add(ET.NO_ENTRY)
 
-    pers = LONGITUDINAL_PERSONALITY_MAP[self.personality]
+    pers = "traffic" if self.traffic_mode and self.traffic_allowed else LONGITUDINAL_PERSONALITY_MAP[self.personality]
     callback_args = [self.CP, CS, self.sm, self.is_metric, self.state_machine.soft_disable_timer, pers]
     alerts = self.events.create_alerts(self.state_machine.current_alert_types, callback_args)
     alerts_sp = self.events_sp.create_alerts(self.state_machine.current_alert_types, callback_args)
@@ -603,6 +609,7 @@ class SelfdriveD:
     mads.enabled = self.mads.enabled
     mads.active = self.mads.active
     mads.available = self.mads.enabled_toggle and not self.CP.notCar
+    ss_sp_msg.selfdriveStateSP.trafficMode = self.traffic_mode and self.traffic_allowed
     self.pm.send('selfdriveStateSP', ss_sp_msg)
 
     # onroadEventsSP - logged every second or on change
@@ -637,6 +644,10 @@ class SelfdriveD:
       personality = self.params.get("LongitudinalPersonality", return_default=True)
       if personality != self._personality_param:
         self.personality = self._personality_param = personality
+      self.traffic_allowed = self.params.get_bool("TrafficMode")
+      traffic_mode = self.params.get_bool("TrafficModeActive")
+      if traffic_mode != self._traffic_param:
+        self.traffic_mode = self._traffic_param = traffic_mode
       self.mads.read_params()
       time.sleep(0.1)
 

@@ -7,6 +7,7 @@ while (( $# )); do
     --size) export SCALE=$2; shift ;;
     --shots) export SIM_SHOTS=${2:a}; shift ;;
     --mapbox)
+      grep -q "^NAVIGATION_RELEASED.*True" openpilot/selfdrive/navigation/__init__.py || { echo "Navigation is off in this version, so there's nothing to use a Mapbox token for."; exit 1; }
       # a normal window, since pasting hidden text into Terminal is confusing
       MAPBOX_TOKEN=$(osascript -e 'tell me to activate' -e 'text returned of (display dialog "Paste your Mapbox public token. It starts with pk. and is not saved." default answer "" with hidden answer with title "MyPilot simulator" buttons {"Cancel", "Start"} default button "Start")') || exit 1
       MAPBOX_TOKEN=${MAPBOX_TOKEN//[[:space:]]/}

@@ -5,6 +5,7 @@ import platform
 from opendbc.car.structs import car
 from openpilot.common.params import Params
 from openpilot.common.hardware import PC, COMMA_HARDWARE
+from openpilot.selfdrive.navigation import NAVIGATION_RELEASED
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
@@ -56,7 +57,7 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started
 
 def navigation(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return started and params.get_bool("NavigationEnabled")
+  return NAVIGATION_RELEASED and started and params.get_bool("NavigationEnabled")
 
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started

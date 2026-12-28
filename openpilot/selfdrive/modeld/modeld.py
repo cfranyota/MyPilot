@@ -39,11 +39,13 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
+from openpilot.selfdrive.controls.lib.lane_change_settings import LaneChangeSettings, can_change_by_itself, next_lanes
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, should_stop, smooth_value, get_curvature_from_plan
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_driving_model_data, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, chestnut_compiled, modeld_pkl_path, load_oob, wait_for_chestnut
+from opendbc.sunnypilot.car.interfaces import has_bsm
 from openpilot.sunnypilot.selfdrive.controls.lib.relc import RoadEdgeLaneChangeController
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
@@ -352,6 +354,9 @@ def main(demo=False):
 
   DH = DesireHelper()
   RELC = RoadEdgeLaneChangeController()
+  lane_change_settings = LaneChangeSettings()
+  lane_change_settings.start()
+  has_blind_spot_monitor = has_bsm(CP, None)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -472,7 +477,12 @@ def main(demo=False):
       lane_change_prob = l_lane_change_prob + r_lane_change_prob
       left_edge, right_edge = RELC.update_and_fill(modelv2_send.modelV2, mdv2sp_send.modelDataV2SP, v_ego)
       mdv2sp_send.valid = modelv2_send.valid
-      DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, left_edge, right_edge)
+      automatic = can_change_by_itself(lane_change_settings, has_blind_spot_monitor, sm['driverMonitoringState'],
+                                       sm.all_alive(['driverMonitoringState', 'carState']) and sm.all_valid(['driverMonitoringState', 'carState']))
+      DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, left_edge, right_edge,
+                min_speed=lane_change_settings.min_speed, one_per_signal=lane_change_settings.one_per_signal,
+                auto_wait=lane_change_settings.wait if automatic else None, next_lanes=next_lanes(modelv2_send.modelV2))
+      mdv2sp_send.modelDataV2SP.laneChangeSoon = DH.auto_pending
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
 

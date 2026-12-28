@@ -71,6 +71,7 @@ struct SelfdriveStateSP @0x81c2f05a394cf4af {
   intelligentCruiseButtonManagement @1 :IntelligentCruiseButtonManagement;
   buttonsPressed @2 :UInt16;
   buttonsReleaseToggle @3 :UInt16;
+  trafficMode @4 :Bool;  # MyPilot's fourth driving personality, selfdriveState.personality is aggressive
 
   enum AudibleAlert {
     none @0;
@@ -360,6 +361,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     e2eChime @23;
     laneChangeRoadEdge @24;
     bigModelReady @25;
+    laneChangeSoonLeft @26;
+    laneChangeSoonRight @27;
   }
 }
 
@@ -475,6 +478,7 @@ struct ModelDataV2SP @0xa1680744031fdb2d {
   blendfulLeftProb @7 :Float32;
   blendfulRightProb @8 :Float32;
   blendfulLaneWidth @9 :Float32;
+  laneChangeSoon @10 :Bool;  # changes lanes without a nudge if the way stays clear
 
   enum TurnDirection {
     none @0;

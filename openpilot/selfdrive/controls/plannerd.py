@@ -20,6 +20,7 @@ def main():
 
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP)
+  longitudinal_planner.speed_settings.start()
   e2e_alerts_helper = E2EAlertsHelper()
   events_sp = EventsSP()
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'longitudinalPlanSP'])

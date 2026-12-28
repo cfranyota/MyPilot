@@ -151,4 +151,20 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       AlertStatus.userPrompt, AlertSize.small,
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 0.1),
   },
+
+  EventNameSP.laneChangeSoonLeft: {
+    ET.WARNING: Alert(
+      "Changing Lanes Left Soon",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.none, 0.1),
+  },
+
+  EventNameSP.laneChangeSoonRight: {
+    ET.WARNING: Alert(
+      "Changing Lanes Right Soon",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.none, 0.1),
+  },
 }

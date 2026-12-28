@@ -148,7 +148,22 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Version", {PERSISTENT, STRING}},
 
     // --- MyPilot --- //
+    {"AccelProfile", {PERSISTENT, INT, "1"}},  // index into ACCEL_PROFILES in controls/lib/speed_settings.py
+    {"AutoLaneChange", {PERSISTENT, BOOL, "0"}},
+    {"AutoLaneChangeWait", {PERSISTENT, INT, "3"}},  // seconds
+    {"Compass", {PERSISTENT, BOOL, "1"}},
+    {"FasterTakeoff", {PERSISTENT, BOOL, "0"}},
+    {"LaneCentering", {PERSISTENT, BOOL, "0"}},
+    {"LaneChangeSpeed", {PERSISTENT, INT, "0"}},  // index into LANE_CHANGE_SPEEDS in controls/lib/lane_change_settings.py
+    {"LanePosition", {PERSISTENT, INT, "2"}},  // index into LANE_POSITIONS in controls/lib/lane_centering.py
+    {"LeadDetails", {PERSISTENT, BOOL, "1"}},
     {"MyPilotTheme", {PERSISTENT, INT, "0"}},  // index into THEMES in selfdrive/ui/mici/theme.py
+    {"OneLaneChange", {PERSISTENT, BOOL, "0"}},
+    {"ScreenSleep", {PERSISTENT, INT, "2"}},  // index into SCREEN_SLEEP_MINUTES in selfdrive/ui/ui_state.py
+    {"SideCars", {PERSISTENT, BOOL, "1"}},
+    {"SoundSet", {PERSISTENT, INT, "0"}},  // index into SOUND_SETS in selfdrive/ui/sound_sets.py
+    {"TrafficMode", {PERSISTENT, BOOL, "0"}},  // adds it to the driving personalities
+    {"TrafficModeActive", {PERSISTENT, BOOL, "0"}},  // picked. Not a LongitudinalPersonality, since openpilot would crash on a fourth one
 
     // --- ported from sunnypilot --- //
     {"BlindSpot", {PERSISTENT, BOOL, "0"}},

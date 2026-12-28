@@ -2,7 +2,7 @@ import raylib_nb as rl
 
 from openpilot.cereal import log
 from openpilot.selfdrive.ui.mici.layouts.settings.network.wifi_ui import WifiIcon
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton, ROW_ICON_SIZE
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton
 from openpilot.common.hardware import HARDWARE
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.cellular_manager import CellularManager
@@ -96,10 +96,10 @@ class WifiNetworkButton(BigButton):
       self.set_icon(self._wifi_slash_txt)
       self._draw_lock = False
 
-  def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
-    super()._draw_row_trailing(x, center_y, alpha)
+  def _draw_card_icon(self, x: float, y: float, alpha: float):
+    super()._draw_card_icon(x, y, alpha)
     if self._draw_lock:
-      rl.draw_texture_ex(self._lock_txt, rl.Vector2(x + ROW_ICON_SIZE - 14, center_y), 0.0, 0.65, rl.Color(255, 255, 255, round(255 * alpha)))
+      rl.draw_texture_ex(self._lock_txt, rl.Vector2(x + 14, y), 0.0, 0.65, rl.Color(255, 255, 255, round(255 * alpha)))
 
   def _draw_content(self, btn_y: float):
     super()._draw_content(btn_y)

@@ -13,6 +13,7 @@ from openpilot.common.swaglog import cloudlog
 
 from openpilot.system import micd
 from openpilot.common.hardware import HARDWARE
+from openpilot.selfdrive.ui.sound_sets import CHIME, SoundSet, routine_sound
 from openpilot.sunnypilot.selfdrive.ui.quiet_mode import QuietMode
 
 SAMPLE_RATE = 48000
@@ -45,6 +46,7 @@ sound_list: dict[int, tuple[str, int | None, float]] = {
   AudibleAlert.refuse: ("refuse.wav", 1, MAX_VOLUME),
 
   AudibleAlert.prompt: ("warning.wav", 1, MAX_VOLUME),
+  CHIME: ("warning.wav", 1, MAX_VOLUME),
   AudibleAlert.promptRepeat: ("warning.wav", None, MAX_VOLUME),
   AudibleAlert.promptDistracted: ("dm_warning.wav", None, MAX_VOLUME),
 
@@ -78,6 +80,7 @@ def check_selfdrive_timeout_alert(sm):
 class Soundd:
   def __init__(self):
     self.load_sounds()
+    self.sound_set = SoundSet(self.loaded_sounds, SAMPLE_RATE)
     self.quiet_mode = QuietMode()
 
     self.current_alert = AudibleAlert.none
@@ -162,7 +165,7 @@ class Soundd:
   def get_audible_alert(self, sm):
     if sm.updated['selfdriveState']:
       new_alert = self.quiet_mode.filter_alert(sm['selfdriveState'].alertSound.raw)
-      self.update_alert(new_alert)
+      self.update_alert(routine_sound(new_alert, sm['selfdriveState'].alertType))
     elif check_selfdrive_timeout_alert(sm):
       self.update_alert(AudibleAlert.warningImmediateSystem)
       self.selfdrive_timeout_alert = True
@@ -195,6 +198,8 @@ class Soundd:
       while True:
         sm.update(0)
         self.quiet_mode.load_param()
+        if self.sound_set.update(self.loaded_sounds, self.current_alert != AudibleAlert.none):
+          self.update_alert(AudibleAlert.engage)  # so you hear what you picked
 
         # freeze volume during alerts to avoid mic feedback increasing volume
         if sm.updated['soundPressure']:

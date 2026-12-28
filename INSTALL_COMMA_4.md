@@ -106,8 +106,8 @@ Then go back with the steps above.
 ## 4. Checks with the car off
 
 - [ ] The home screen shows your car. Swiping and tapping work, and nothing is cut off.
-- [ ] Menu > Device > Software shows branch `mypilot-1.0`.
-- [ ] Every menu opens and goes back: Drive, Steer, Look, Alerts and Device.
+- [ ] Menu > Software shows branch `mypilot-1.0`.
+- [ ] Every menu opens and goes back: Drive, Steer, Look, Alerts, Network, Software, Device and More.
 - [ ] Menu > Device > Driver camera preview shows you clearly, and says "driver detected".
 - [ ] The comma isn't unusually hot, and it hasn't restarted by itself.
 
@@ -117,6 +117,7 @@ Now set it up for the next checks:
 - [ ] Menu > Steer > **Independent steering: off**. It starts on, and can keep steering after you brake.
 - [ ] Menu > Drive > **Smoother gas and brakes: off**. It's normal if it isn't listed until the car has been on once.
 - [ ] Menu > Look > **Blind spot display: on**
+- [ ] Menu > Look > **Screen sleep**: 5 minutes, or pick Off to keep the screen on
 
 ## 5. Checks with the car on, openpilot off
 
@@ -154,6 +155,22 @@ Then turn the car on and stay in Park, with the parking brake on and your foot o
 - the comma restarts, freezes, overheats or shows an error that comes back
 
 Turn the car off, then use Way 1. If a dashboard warning stays on after going back, unplug the comma and have the car checked before driving.
+
+## Use your own sounds
+
+This is optional. Do it with the car off. Your own sound files stay on your Mac and your comma: they are never part of MyPilot on GitHub.
+
+On the Mac, in Terminal, from the MyPilot folder, with your own IP address:
+
+```bash
+ssh comma@192.168.1.50 'mkdir -p /data/mypilot_sounds'
+```
+
+```bash
+scp tools/mypilot_sim/local/my_sounds/*.wav comma@192.168.1.50:/data/mypilot_sounds/
+```
+
+Then open Settings, Alerts, and pick "My sounds" on the Sounds card. The files are `engage.wav`, `disengage.wav`, `refuse.wav` and `chime.wav`, each 48 kHz, 16 bit, mono and up to 4 seconds. Cabin's sound plays for any that are missing.
 
 ## After the checks
 

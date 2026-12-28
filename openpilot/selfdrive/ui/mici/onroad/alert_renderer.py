@@ -42,13 +42,13 @@ DEBUG = False
 
 # box under the speed on the drawn road, see AlertRenderer.set_boxed
 BOX_CENTER_X, BOX_Y = 267, 78
-BOX_WIDTH, BOX_MIN_HEIGHT = 306, 58
+BOX_WIDTH, BOX_MIN_HEIGHT = 276, 58
 BOX_PADDING, BOX_ICON_SIZE = 12, 36
 BOX_TITLE_SIZE, BOX_TITLE_MIN_SIZE, BOX_TEXT_SIZE = 26, 21, 18
 # blind spot alerts are only a small label on the road, the lane next to you turns red
-LABEL_Y, LABEL_HEIGHT, LABEL_TEXT_SIZE, LABEL_PADDING = 140, 25, 16, 11
+LABEL_Y, LABEL_HEIGHT, LABEL_TEXT_SIZE, LABEL_PADDING = 84, 27, 18, 12
 # the most serious alerts cover the drawn road, with the words below the speed. Colors are the top and the bottom
-COVER_TEXT = rl.Rectangle(20, 76, 496, 156)
+COVER_TEXT = rl.Rectangle(64, 76, 456, 156)  # right of the icons
 COVER_TITLE_SIZES = (76, 68, 60, 54, 48, 42, 36)
 COVER_TEXT_SIZE, COVER_GAP = 28, 6
 COVER_COLORS = {
@@ -153,13 +153,13 @@ class AlertRenderer(Widget):
     # alert_type format is "EventName/eventType" (e.g., "preLaneChangeLeft/warning")
     event_name = alert.alert_type.split('/')[0] if alert.alert_type else ''
 
-    if event_name == 'preLaneChangeLeft':
+    if event_name in ('preLaneChangeLeft', 'laneChangeSoonLeft'):
       icon_side = IconSide.left
       txt_icon = self._txt_turn_signal_left
       icon_margin_x = 2
       icon_margin_y = 5
 
-    elif event_name == 'preLaneChangeRight':
+    elif event_name in ('preLaneChangeRight', 'laneChangeSoonRight'):
       icon_side = IconSide.right
       txt_icon = self._txt_turn_signal_right
       icon_margin_x = 2
@@ -370,9 +370,9 @@ class AlertRenderer(Widget):
     # alert_type format is "EventName/eventType" (e.g., "preLaneChangeLeft/warning")
     event_name = alert.alert_type.split('/')[0] if alert.alert_type else ''
 
-    if event_name == 'preLaneChangeLeft':
+    if event_name in ('preLaneChangeLeft', 'laneChangeSoonLeft'):
       bg_height = small_alert_height
-    elif event_name == 'preLaneChangeRight':
+    elif event_name in ('preLaneChangeRight', 'laneChangeSoonRight'):
       bg_height = small_alert_height
     elif event_name == 'laneChange':
       bg_height = small_alert_height

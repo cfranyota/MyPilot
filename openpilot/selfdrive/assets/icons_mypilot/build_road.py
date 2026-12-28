@@ -16,8 +16,9 @@ import numpy as np
 
 HERE = Path(__file__).parent
 WIDTH, HEIGHT, SCALE = 536, 240, 2
-CENTER_X, HORIZON_Y, FOCAL, CAMERA_HEIGHT = 267, 78, 258.0, 4.8
-ARC_RADIUS, ARC_ZERO, ARC_TOP, ARC_BOTTOM, MAX_POWER, MAX_REGEN = 60, -8.0, -146.0, 56.0, 90, 45
+CENTER_X, HORIZON_Y, FOCAL, CAMERA_HEIGHT = 267, 78, 424.0, 2.75
+ARC_RADIUS, ARC_ZERO, ARC_TOP, ARC_BOTTOM, MAX_POWER, MAX_REGEN = 66, -8.0, -146.0, 56.0, 90, 45
+LANE_SLOPE = 1.8 * 1000 / (FOCAL * CAMERA_HEIGHT)  # of your lane's lines, sideways per down
 GLOW = np.array([96, 205, 232])
 VEHICLE_SCALE = 50  # px per meter, at the back of the vehicle
 VEHICLE_SIZE, VEHICLE_BELOW = (5.2, 5.6), 0.7  # m
@@ -53,8 +54,8 @@ def road():
   lines = np.zeros_like(x)
   down = np.maximum(y - HORIZON_Y, 1e-3)
   for i in range(-60, 61):
-    if abs(i) > 1:
-      slope = i * 0.52
+    slope = i * 0.52
+    if abs(slope) > LANE_SLOPE:
       lines = np.maximum(lines, stroke((x - CENTER_X - slope * down) / math.hypot(1, slope), 1))
   for depth in (9, 11, 14, 18, 24, 34, 52):
     lines = np.maximum(lines, stroke(y - HORIZON_Y - CAMERA_HEIGHT * FOCAL / depth, 1))
@@ -76,7 +77,7 @@ def gauge():
     a = math.radians(np.interp(power, [-MAX_REGEN, 0, MAX_POWER], [ARC_BOTTOM, ARC_ZERO, ARC_TOP]))
     major = power % 30 == 0
     along, across = x * math.cos(a) + y * math.sin(a), y * math.cos(a) - x * math.sin(a)
-    tick = np.minimum(stroke(across, 1.5 if major else 1), stroke(along - (54 if major else 55.5), 8 if major else 5)) * (1 if major else 0.6)
+    tick = np.minimum(stroke(across, 1.5 if major else 1), stroke(along - ARC_RADIUS + (6 if major else 4.5), 8 if major else 5)) * (1 if major else 0.6)
     color[tick > alpha] = (232, 233, 235) if major else (130, 140, 150)
     alpha = np.maximum(alpha, tick)
   save('gauge', np.dstack((color, alpha * 255)))
@@ -84,7 +85,7 @@ def gauge():
 
 def ripple():
   """Two arcs, left and right of the car. Drawn bigger as they move out."""
-  rx, ry = 86, 28
+  rx, ry = 130, 38
   x, y = grid(2 * rx + 12, 2 * ry + 12)
   x, y = x - rx - 6, y - ry - 6
   scaled = np.hypot(x / rx, y / ry)

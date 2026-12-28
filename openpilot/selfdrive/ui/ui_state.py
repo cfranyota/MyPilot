@@ -25,6 +25,8 @@ BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
 # auto brightness goes below the backlight's floor by dimming the UI, down to 40% black
 BRIGHTNESS_MIN = BACKLIGHT_MIN * 0.6 if HARDWARE.get_device_type() == "mici" else BACKLIGHT_MIN
 PARAM_UPDATE_TIME = 1 / 5.0
+SCREEN_SLEEP_MINUTES = (0, 1, 5, 10)  # while driving, 0 is never
+SCREEN_WAKE_TIME = 10.0  # s, stays on after an alert or a turn signal
 
 
 class UIStatus(Enum):
@@ -62,6 +64,7 @@ class UIState:
         "onroadEvents",
         "extrinsicsCalibration",
         "radarState",
+        "radarTracks",
         "deviceState",
         "pandaStates",
         "carParams",
@@ -104,6 +107,10 @@ class UIState:
     self.always_on_dm: bool = self.params.get_bool("AlwaysOnDM")
     self.mads_limited: bool = False  # only turns off with the brake, see get_mads_limited_brands
     self.blind_spot_display: bool = self.params.get_bool("BlindSpot")
+    self.lead_details: bool = self.params.get_bool("LeadDetails")
+    self.side_cars: bool = self.params.get_bool("SideCars")
+    self.compass: bool = self.params.get_bool("Compass")
+    self.screen_sleep_minutes: int = self._get_screen_sleep()
     self.always_offroad: bool = self.params.get_bool("OffroadMode")
     self.navigation_enabled: bool = self.params.get_bool("NavigationEnabled")
     self.nav_destination: dict | None = self.params.get("NavDestination")
@@ -253,6 +260,10 @@ class UIState:
     else:
       self.chestnut_state = ChestnutState.ACTIVE
 
+  def _get_screen_sleep(self) -> int:
+    index = self.params.get("ScreenSleep", return_default=True) or 0
+    return SCREEN_SLEEP_MINUTES[index] if 0 <= index < len(SCREEN_SLEEP_MINUTES) else 0
+
   def update_params(self) -> None:
     # For slower operations
     # Update longitudinal control state
@@ -272,6 +283,10 @@ class UIState:
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.always_on_dm = self.params.get_bool("AlwaysOnDM")
     self.blind_spot_display = self.params.get_bool("BlindSpot")
+    self.lead_details = self.params.get_bool("LeadDetails")
+    self.side_cars = self.params.get_bool("SideCars")
+    self.compass = self.params.get_bool("Compass")
+    self.screen_sleep_minutes = self._get_screen_sleep()
     self.always_offroad = self.params.get_bool("OffroadMode")
     self.personality_param = self.params.get("LongitudinalPersonality", return_default=True)
     self.navigation_enabled = self.params.get_bool("NavigationEnabled")
@@ -307,6 +322,8 @@ class Device:
     self._interactive_timeout_callbacks: list[Callable] = []
     self._prev_timed_out = False
     self._awake: bool = True
+    self._onroad_sleep_time: float = 0.0  # when the screen turns off while driving
+    self._onroad_status: tuple = ()
 
     self._offroad_brightness: int = BACKLIGHT_OFFROAD
     self._last_brightness: int = 0
@@ -404,7 +421,26 @@ class Device:
         callback()
     self._prev_timed_out = interaction_timeout
 
-    self._set_awake(ui_state.ignition or not interaction_timeout or PC)
+    self._set_awake((ui_state.ignition or not interaction_timeout or PC) and not self._sleeps_onroad())
+
+  def _sleeps_onroad(self) -> bool:
+    """Off after a while of driving with nothing to show. Anything you may need to see turns it back on."""
+    now, minutes = time.monotonic(), ui_state.screen_sleep_minutes
+    status = (ui_state.started, ui_state.status, minutes)
+    if status != self._onroad_status or any(ev.left_down for ev in gui_app.mouse_events):
+      self._onroad_status = status
+      self._onroad_sleep_time = now + minutes * 60
+    if not ui_state.started or not minutes or ui_state.is_body or self._override_interactive_timeout is not None:
+      return False
+
+    sm = ui_state.sm
+    # also when openpilot stops responding, that has its own alert
+    responding = ui_state.received_since_started("selfdriveState") and now - sm.recv_time["selfdriveState"] < 1.0
+    alert = not responding or sm["selfdriveState"].alertSize != log.SelfdriveState.AlertSize.none
+    # the lane next to you turns red when it isn't clear
+    if alert or sm["carState"].leftBlinker or sm["carState"].rightBlinker:
+      self._onroad_sleep_time = max(self._onroad_sleep_time, now + SCREEN_WAKE_TIME)
+    return now > self._onroad_sleep_time
 
   def _set_awake(self, on: bool):
     if on != self._awake:

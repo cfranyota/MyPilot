@@ -8,7 +8,7 @@ from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import EngagedConfirmationButton
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog
-from openpilot.selfdrive.ui.mici.widgets.menu import ListPanel
+from openpilot.selfdrive.ui.mici.widgets.menu import CardPanel, ListPanel
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, MousePos
 from openpilot.system.ui.lib.multilang import tr
@@ -242,9 +242,9 @@ class TargetBranchButton(BigButton):
     self._check_update_btn.check_for_update()
 
 
-class SoftwareLayoutMici(ListPanel):
+class SoftwareLayoutMici(CardPanel):
   def __init__(self):
-    super().__init__("Software")
+    super().__init__()
 
     def uninstall_openpilot_callback():
       ui_state.params.put_bool("DoUninstall", True, block=True)
@@ -256,11 +256,11 @@ class SoftwareLayoutMici(ListPanel):
                                                         description_icon=gui_app.texture("icons_mypilot/reset.png", 64, 64))
 
     check_update_btn = CheckUpdateButton()
-    self.add_rows([
-      InstalledRow("Version", lambda version, _branch, _commit, date: f"{version} ({date})", "Version"),
-      InstalledRow("Branch", lambda _version, branch, commit, _date: f"{branch} ({commit})", "GitBranch"),
-      check_update_btn,
-      InstallUpdateButton(),
-      TargetBranchButton(check_update_btn),
-      uninstall_openpilot_btn,
+    self.add_cards([
+      (check_update_btn, None),
+      (InstallUpdateButton(), None),
+      (InstalledRow("Version", lambda version, _branch, _commit, date: f"{version} ({date})", "Version"), "info"),
+      (InstalledRow("Branch", lambda _version, branch, commit, _date: f"{branch} ({commit})", "GitBranch"), "branch"),
+      (TargetBranchButton(check_update_btn), "branch"),
+      (uninstall_openpilot_btn, "trash"),
     ])

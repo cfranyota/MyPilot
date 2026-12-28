@@ -6,6 +6,11 @@ Runs the real comma 4 screen in a window on this Mac, with a pretend 2022 Prius 
 
 Click and drag with the mouse where you'd touch the screen. After you change the UI's code, close the simulator and start it again.
 
+## Navigation
+
+It's off for now and planned for a later release. To bring it back, set `NAVIGATION_RELEASED` to `True` in
+`openpilot/selfdrive/navigation/__init__.py`.
+
 ## Your stats
 
 It starts with a made-up week of driving. Each pretend drive is added when the car turns off, with one hard stop at the end.
@@ -32,7 +37,7 @@ Run these in Terminal, from the project folder:
 - `tools/mypilot_sim/start.command --size 3`: how big the window is, from 1 to 3 (normally 2)
 - `--shots folder`: saves a picture every second
 - `--stop-after 90`: closes by itself after 90 seconds
-- `--mapbox`: asks for your own Mapbox token, then uses real streets and real address search. The token isn't saved. It stays parked for a
+- `--mapbox` (only when navigation is on): asks for your own Mapbox token, then uses real streets and real address search. The token isn't saved. It stays parked for a
   minute first, and the drive and route are still pretend
 - `--hidden`: no window, for use with `--shots` and `--stop-after`
 

@@ -7,6 +7,7 @@ from datetime import timedelta
 import numpy as np
 
 from opendbc.car.car_helpers import interfaces
+from opendbc.car.toyota.values import ToyotaFlags
 from openpilot.common.params import Params
 from openpilot.common.version import terms_version, training_version
 from openpilot.selfdrive.car.helpers import convert_to_capnp
@@ -46,6 +47,7 @@ if __name__ == "__main__":
   os.makedirs('/tmp/msgq_' + os.environ['OPENPILOT_PREFIX'], exist_ok=True)
   interface = interfaces[CAR]
   CP = interface.get_non_essential_params(CAR)
+  CP.flags |= ToyotaFlags.HAS_BSM.value
   CP_SP = interface.get_non_essential_params_sp(CP, CAR)
   params = Params()
   for key, value in {
@@ -56,6 +58,10 @@ if __name__ == "__main__":
     'HasAcceptedTerms': terms_version,
     'CompletedTrainingVersion': training_version,
     'BlindSpot': True,
+    'Compass': True,
+    'LeadDetails': True,
+    'SideCars': True,
+    'ScreenSleep': 2,
     'TimeZone': 'Pacific',
     'NavigationEnabled': True,
     'DriveHistory': sample_history(),

@@ -8,6 +8,7 @@ from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets.scroller import DO_ZOOM
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.lib.text_measure import measure_text_cached
+from openpilot.system.ui.lib.wrap_text import wrap_text
 from openpilot.common.filter_simple import BounceFilter
 from openpilot.selfdrive.ui.mici.theme import draw_card, draw_switch, theme, with_alpha
 
@@ -37,6 +38,14 @@ DISABLED_ALPHA = 0.45
 ROW_FADE_COLOR = rl.Color(34, 34, 37, 255)  # middle of the background behind rows
 ACTION_RED = rl.Color(255, 59, 78, 255)
 NUMBER_WIDTH, NUMBER_BAR_HEIGHT = 40, 38
+
+# on a page of cards, see BigButton.set_card
+CARD_RADIUS = 26
+CARD_ICON_SIZE, CARD_ICON_Y = 46, 42
+CARD_TEXT_Y, CARD_PADDING = 72, 12
+CARD_CONTROL_Y = 32  # middle of the switch or numbers, from the bottom
+CARD_TITLE_SIZES, CARD_VALUE_SIZES = range(28, 17, -1), range(22, 15, -1)
+CARD_SWITCH_WIDTH, CARD_SWITCH_HEIGHT = 66, 38
 NUMBER_BAR_COLOR = rl.Color(18, 18, 20, 255)
 
 
@@ -63,6 +72,8 @@ class BaseButton(Widget):
   def __init__(self, description: str, title: str, icon: Union[rl.Texture, None] = None):
     super().__init__()
     self._shake_start: float | None = None
+    self.description = description
+    self.lock_reason: Callable[[], str] | None = None  # why it can't be changed now, shown when you tap it on a page of cards
     if description:
       # Dialogs also use buttons; import lazily to avoid a circular import.
       from openpilot.selfdrive.ui.mici.widgets.dialog import SettingDescriptionDialog
@@ -173,6 +184,9 @@ class BigButton(BaseButton):
   THEMED = True  # draws a card in the theme's color instead of a background image
 
   _row = False
+  _card = False
+  _card_icon: Union[rl.Texture, None] = None
+  _card_icon_tinted = True
 
   """A lightweight stand-in for the Qt BigButton, drawn & updated each frame."""
 
@@ -244,6 +258,73 @@ class BigButton(BaseButton):
     self._sub_label.set_font_weight(FontWeight.MEDIUM)
     self._sub_label.set_alignment_vertical(TextAlignmentVertical.TOP)
     self._layout_row()
+
+  def set_card(self, icon: str | None = None):
+    """Switch to the layout used on a page of cards: a big icon with everything under it. Without an icon it uses the button's own"""
+    self._card = True
+    if icon is not None:
+      self._card_icon = gui_app.texture(f"icons_mypilot/{icon}.png", CARD_ICON_SIZE, CARD_ICON_SIZE)
+
+  def _has_card_control(self) -> bool:
+    return False
+
+  def _draw_card_control(self, x: float, y: float, alpha: float):
+    """What's at the bottom of the card, x and y are its middle"""
+
+  def _draw_card_icon(self, x: float, y: float, alpha: float):
+    icon = self._card_icon or self._txt_icon
+    if icon is None:
+      return
+    scale = CARD_ICON_SIZE / max(icon.width, icon.height)
+    width, height = icon.width * scale, icon.height * scale
+    rotation = (rl.get_time() - self._rotate_icon_t) * 180 if self._rotate_icon_t is not None else 0
+    rl.draw_texture_pro(icon, rl.Rectangle(0, 0, icon.width, icon.height), rl.Rectangle(x, y, width, height), rl.Vector2(width / 2, height / 2),
+                        rotation, with_alpha(theme().accent if self._card_icon_tinted else rl.WHITE, alpha))
+
+  @staticmethod
+  def _fit_card_text(font: rl.Font, text: str, sizes: range, width: float, max_lines: int) -> tuple[int, list[str]]:
+    """On one line if it's not much smaller, or else as big as fits on more lines"""
+    text = ' '.join(text.split())
+    for size in sizes[:6]:
+      if measure_text_cached(font, text, size).x <= width:
+        return size, [text]
+    for size in sizes[2:]:
+      lines = wrap_text(font, text, size, width)
+      # don't break up words, unless it has none
+      if len(lines) <= max_lines and (' ' not in text or ' '.join(lines).split() == text.split()):
+        return size, lines
+    return sizes[-1], wrap_text(font, text, sizes[-1], width)[:max_lines]
+
+  def _render_card(self):
+    rect, alpha = self._rect, self._row_alpha()
+    pressed = (self.is_pressed and self.enabled) or self._grow_animation_until is not None
+    draw_card(rect, theme().card_pressed if pressed else theme().card, CARD_RADIUS)
+    if not self.enabled:
+      lock = gui_app.texture("icons_mypilot/lock.png", 20, 20)
+      rl.draw_texture_ex(lock, rl.Vector2(rect.x + rect.width - 20 - lock.width, rect.y + 18), 0.0, 1.0, theme().sub)
+
+    x = rect.x + rect.width / 2
+    self._draw_card_icon(x, rect.y + CARD_ICON_Y, alpha)
+
+    width = rect.width - 2 * CARD_PADDING
+    title_font, value_font = gui_app.font(FontWeight.BOLD), gui_app.font(FontWeight.MEDIUM)
+    blocks = [(title_font, *self._fit_card_text(title_font, self.text, CARD_TITLE_SIZES, width, 2), LABEL_COLOR)]
+    if self.value.strip():
+      # one line when there's a switch or numbers under it
+      lines = 1 if self._has_card_control() else 4 - len(blocks[0][2])
+      blocks.append((value_font, *self._fit_card_text(value_font, self.value, CARD_VALUE_SIZES, width, lines), self._row_value_color()))
+
+    bottom = rect.height - (CARD_CONTROL_Y + 20 if self._has_card_control() else CARD_PADDING + 4)
+    height = sum(len(lines) * (size + 3) for _, size, lines, _ in blocks)
+    y = rect.y + CARD_TEXT_Y + max((bottom - CARD_TEXT_Y - height) / 2, 0)
+    for font, size, lines, color in blocks:
+      for line in lines:
+        measured = measure_text_cached(font, line, size)
+        rl.draw_text_ex(font, line, rl.Vector2(round(x - measured.x / 2), round(y + (size + 3 - measured.y) / 2)), size, 0, with_alpha(color, alpha))
+        y += size + 3
+
+    if self._has_card_control():
+      self._draw_card_control(x, rect.y + rect.height - CARD_CONTROL_Y, alpha)
 
   def _row_alpha(self) -> float:
     return 1.0 if self.enabled else DISABLED_ALPHA
@@ -378,7 +459,9 @@ class BigButton(BaseButton):
   def _render(self, _):
     txt_bg, btn_x, btn_y, scale = self._handle_background()
 
-    if self._row:
+    if self._card:
+      self._render_card()
+    elif self._row:
       self._render_row()
     elif self.THEMED and not self._scroll:
       color = theme().card_pressed if self.is_pressed and self.enabled else with_alpha(theme().card, 1.0 if self.enabled else DISABLED_ALPHA)
@@ -461,6 +544,12 @@ class BigToggle(BigButton):
     if self._toggle_callback:
       self._toggle_callback(self._checked)
 
+  def _has_card_control(self) -> bool:
+    return True
+
+  def _draw_card_control(self, x: float, y: float, alpha: float):
+    draw_switch(x - CARD_SWITCH_WIDTH / 2, y - CARD_SWITCH_HEIGHT / 2, CARD_SWITCH_WIDTH, CARD_SWITCH_HEIGHT, self._checked, alpha)
+
   def _row_trailing_width(self) -> int:
     return ROW_SWITCH_WIDTH
 
@@ -493,6 +582,9 @@ class BigMultiToggle(BigToggle):
     self.set_value(self._options[new_idx])
     if self._select_callback:
       self._select_callback(self.value)
+
+  def _draw_card_control(self, x: float, y: float, alpha: float):
+    self._draw_row_trailing(x - self._row_trailing_width() / 2, y, alpha)
 
   def _row_trailing_width(self) -> int:
     return NUMBER_WIDTH * len(self._options)
@@ -592,12 +684,15 @@ class BigMultiParamToggle(BigMultiToggle):
     self._load_value()
 
   def _load_value(self):
-    self.set_value(self._options[self._params.get(self._param) or 0])
+    self.set_value(self._options[min(self._params.get(self._param, return_default=True) or 0, len(self._options) - 1)])
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     super()._handle_mouse_release(mouse_pos)
     new_idx = self._options.index(self.value)
     self._params.put(self._param, new_idx)
+
+  def refresh(self):
+    self._load_value()
 
 
 class BigParamControl(BigToggle):
