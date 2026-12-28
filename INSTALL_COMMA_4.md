@@ -158,7 +158,7 @@ Turn the car off, then use Way 1. If a dashboard warning stays on after going ba
 
 ## Use your own sounds
 
-This is optional. Do it with the car off. Your own sound files stay on your Mac and your comma: they are never part of MyPilot on GitHub.
+This is optional: Cabin already has engage and disengage sounds. Do it with the car off. Your own sound files stay on your Mac and your comma: they are never part of MyPilot on GitHub.
 
 On the Mac, in Terminal, from the MyPilot folder, with your own IP address:
 

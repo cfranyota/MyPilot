@@ -1,4 +1,7 @@
-"""Makes MyPilot's chimes from scratch, nothing is recorded or copied. Run it with Python to rebuild the files next to it."""
+"""
+Makes cabin_refuse.wav and cabin_chime.wav from scratch. Run it with Python to rebuild them.
+cabin_engage.wav and cabin_disengage.wav are not made here: they are Tesla's Autopilot sounds, and not covered by this project's license.
+"""
 import wave
 from pathlib import Path
 
@@ -6,7 +9,7 @@ import numpy as np
 
 RATE = 48000
 LOUDNESS = 0.24  # RMS of the loudest 100 ms, the same for every sound
-G5, D6, G6, B6 = 784.0, 1174.7, 1568.0, 1975.5  # Hz, notes that small speakers can play
+G5, G6, B6 = 784.0, 1568.0, 1975.5  # Hz, notes that small speakers can play
 
 
 def note(freq: float, seconds: float) -> np.ndarray:
@@ -33,10 +36,8 @@ def play(*notes: tuple[float, float, float]) -> np.ndarray:
   return echo
 
 
-# engage goes up, disengage goes down, refuse stays low, and chime is for a green light, a car pulling away or a blocked lane change
+# refuse stays low, and chime is for a green light, a car pulling away or a blocked lane change
 SOUNDS = {
-  'engage': play((0, D6, 0.4), (0.15, G6, 0.7)),
-  'disengage': play((0, G6, 0.4), (0.15, D6, 0.7)),
   'refuse': play((0, G5, 0.3), (0.17, G5, 0.45)),
   'chime': play((0, G6, 0.25), (0.14, G6, 0.25), (0.28, B6, 0.6)),
 }
