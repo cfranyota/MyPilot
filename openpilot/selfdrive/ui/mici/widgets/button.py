@@ -580,17 +580,13 @@ class BigMultiToggle(BigToggle):
     self._options = options
     self._select_callback = select_callback
     self._option_colors: dict[str, rl.Color] = {}
-    self._bar_x = 0.0
 
     self.set_value(self._options[0])
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     super()._handle_mouse_release(mouse_pos)
-    cur_idx = self._options.index(self.value)
-    number = math.floor((mouse_pos.x - self._bar_x) / NUMBER_WIDTH)
-    # tap a number to pick it, or anywhere else for the next one
-    new_idx = number if 0 <= number < len(self._options) else (cur_idx + 1) % len(self._options)
-    self.set_value(self._options[new_idx])
+    # a tap anywhere is the next one. The numbers only show which one it's on
+    self.set_value(self._options[(self._options.index(self.value) + 1) % len(self._options)])
     if self._select_callback:
       self._select_callback(self.value)
 
@@ -611,14 +607,13 @@ class BigMultiToggle(BigToggle):
     return self._option_colors.get(self.value) or theme().accent
 
   def _draw_row_trailing(self, x: float, center_y: float, alpha: float):
-    self._bar_x = x
     draw_number_bar(x, center_y, len(self._options), self._options.index(self.value), alpha, self._option_colors.get(self.value))
 
   def _draw_content(self, btn_y: float):
     # don't draw the switch from BigToggle
     BigButton._draw_content(self, btn_y)
-    self._bar_x = self._rect.x + self._rect.width - 30 - NUMBER_WIDTH * len(self._options)
-    draw_number_bar(self._bar_x, btn_y + self._rect.height - 53, len(self._options), self._options.index(self.value),
+    x = self._rect.x + self._rect.width - 30 - NUMBER_WIDTH * len(self._options)
+    draw_number_bar(x, btn_y + self._rect.height - 53, len(self._options), self._options.index(self.value),
                     1.0 if self.enabled else DISABLED_ALPHA)
 
 

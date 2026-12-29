@@ -1,3 +1,5 @@
+import time
+
 from opendbc.car.toyota.values import ToyotaFlags
 from openpilot.cereal import log
 
@@ -12,13 +14,16 @@ from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import In
 from openpilot.selfdrive.ui.mici.layouts.settings.jetlink import JetlinkButton
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
+PERSONALITY_DELAY = 0.5  # s, for selfdrived to use the one you picked
 
 
 class DrivingLayoutMici(CardPanel):
   def __init__(self):
     super().__init__()
 
+    self._personality_picked_t = -PERSONALITY_DELAY
     self._personality_toggle = BigMultiParamToggle("Driving personality", "LongitudinalPersonality", ["Aggressive", "Standard", "Relaxed"],
+                                                   select_callback=self._on_personality,
                                                    description="Standard is recommended.\n" +
                                                                "Aggressive follows closer, with firmer gas and braking.\n" +
                                                                "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
@@ -89,6 +94,9 @@ class DrivingLayoutMici(CardPanel):
 
     ui_state.add_engaged_transition_callback(self._update_toggles)
 
+  def _on_personality(self, _: str):
+    self._personality_picked_t = time.monotonic()
+
   @staticmethod
   def _on_madmax(state: bool):
     if state:  # start in MADMAX, whatever the lane keeping button did last time
@@ -103,7 +111,8 @@ class DrivingLayoutMici(CardPanel):
   def _update_state(self):
     super()._update_state()
 
-    if ui_state.sm.updated["selfdriveState"]:
+    # follow the distance button, but not what's still on its way from a few quick taps
+    if ui_state.sm.updated["selfdriveState"] and time.monotonic() - self._personality_picked_t > PERSONALITY_DELAY:
       personality = PERSONALITY_TO_INT[ui_state.sm["selfdriveState"].personality]
       if personality != ui_state.personality and ui_state.started:
         self._personality_toggle.set_value(self._personality_toggle._options[personality])
