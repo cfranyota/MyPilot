@@ -107,11 +107,11 @@ def draw_text(font: rl.Font, text: str, x: float, y: float, size: int, color: rl
   rl.draw_text_ex(font, text, rl.Vector2(round(x - measured.x * align), round(y - measured.y / 2)), size, 0, color)
 
 
-def draw_centered(texture: rl.Texture, x: float, y: float, color: rl.Color, size: float | None = None, rotation: float = 0.0):
+def draw_centered(texture: rl.Texture, x: float, y: float, color: rl.Color, size: float | None = None):
   width = size or texture.width
   height = width * texture.height / texture.width
   rl.draw_texture_pro(texture, rl.Rectangle(0, 0, texture.width, texture.height), rl.Rectangle(x, y, width, height),
-                      rl.Vector2(width / 2, height / 2), rotation, color)
+                      rl.Vector2(width / 2, height / 2), 0.0, color)
 
 
 def glow_layers(opacity: float) -> list[tuple[float, float]]:
@@ -545,7 +545,6 @@ class DrawnHud(Widget):
     self._font = gui_app.font(FontWeight.MEDIUM)
     self._font_semi = gui_app.font(FontWeight.SEMI_BOLD)
     self._font_bold = gui_app.font(FontWeight.BOLD)
-    self._wheel = gui_app.texture('icons_mypilot/wheel_solid.png', 40, 40)
     self._driver = DriverStateRenderer(background=False)
     self._driver.set_should_draw(True)
     self._driver.set_show_under_alerts(True)
@@ -592,34 +591,32 @@ class DrawnHud(Widget):
     self._draw_speed(rect.x + CENTER_X, rect.y)
 
   def _draw_side(self, x: float, y: float):
-    """From the top: set speed, steering, driver monitoring, following distance and confidence."""
+    """From the top: confidence, set speed, lanes with the following distance, and driver monitoring. The gaps between them are the same."""
     sm = ui_state.sm
     car_state = sm['carState']
     mads = sm['selfdriveStateSP'].mads
     steering = self._steering_filter.update(float(mads.active if mads.available else sm['selfdriveState'].active))
     cruise = self._status.weight(UIStatus.ENGAGED) + self._status.weight(UIStatus.LONG_ONLY) + self._status.weight(UIStatus.OVERRIDE)
 
+    self._confidence.render(rl.Rectangle(x - 15, y + 10, 30, 30))
+    if self._cover > 1e-2:
+      rl.draw_circle_v(rl.Vector2(x, y + 25), 11, with_alpha(WHITE, self._cover))
+
     has_speed = cruise > 1e-2 and 0 < car_state.vCruiseCluster < 255
-    self._draw_dial(x, y + 29, self._on_cover(lerp_color(DIM, theme().accent, cruise)), needle=not has_speed)
+    self._draw_dial(x, y + 82, self._on_cover(lerp_color(DIM, theme().accent, cruise)), needle=not has_speed)
     if has_speed:
       set_speed = round(car_state.vCruiseCluster * (1.0 if ui_state.is_metric else CV.KPH_TO_MPH))
-      draw_text(self._font_bold, str(set_speed), x, y + 29, 24 if set_speed < 100 else 19, with_alpha(WHITE, cruise))
+      draw_text(self._font_bold, str(set_speed), x, y + 82, 24 if set_speed < 100 else 19, with_alpha(WHITE, cruise))
 
-    draw_centered(self._wheel, x, y + 77, self._on_cover(lerp_color(DIM, STEER_GREEN, steering)), rotation=-car_state.steeringAngleDeg)
+    self._draw_follow(x + 6, y + 137, steering, cruise)  # clear of the border
 
     # comma's own, the green part turns to where you look
+    rl.draw_circle_v(rl.Vector2(x, y + 204), 25, with_alpha(rl.Color(10, 16, 24, 235), 1 - self._cover))  # the lane's glow reaches behind it
     self._driver.set_dimmed(0.0 if ui_state.always_on_dm else self._status.weight(UIStatus.DISENGAGED))
     monitoring = ui_state.always_on_dm or ui_state.status != UIStatus.DISENGAGED
     self._driver.set_warning(monitoring and self._cover < 0.5 and sm['driverMonitoringState'].alertLevel.raw >= 2)  # orange isn't readable on red
-    self._driver.set_position(x - self._driver.rect.width / 2, y + 123 - self._driver.rect.height / 2)
+    self._driver.set_position(x - self._driver.rect.width / 2, y + 204 - self._driver.rect.height / 2)
     self._driver.render()
-
-    self._draw_follow(x + 6, y + 170, steering, cruise)  # clear of the border
-
-    rl.draw_circle_v(rl.Vector2(x, y + 208), 15, with_alpha(rl.Color(10, 16, 24, 235), 1 - self._cover))  # the glow has the same blue
-    self._confidence.render(rl.Rectangle(x - 15, y + 193, 30, 30))
-    if self._cover > 1e-2:
-      rl.draw_circle_v(rl.Vector2(x, y + 208), 11, with_alpha(WHITE, self._cover))
 
   def _draw_follow(self, x: float, y: float, steering: float, cruise: float):
     """The lanes are green while it steers. The car is there while the radar sees one ahead, and the bars up to it are the following distance."""

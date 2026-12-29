@@ -129,7 +129,6 @@ Stay in Park with the parking brake on and your foot on the brake.
 - [ ] The car's own dashboard has no new warning lights.
 - [ ] Left and right turn signals show the correct arrow.
 - [ ] The brake lights on the drawn car come on when you press the brake.
-- [ ] Turn the steering wheel a little. The wheel icon turns the same way.
 - [ ] With people and cars well clear and your foot firmly on the brake, shift through R, N and D, then back to P. The lit letter
       matches each time.
 - [ ] Watch it for 10 minutes. The screen stays smooth, with no freeze, restart or heat warning.
