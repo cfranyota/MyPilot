@@ -3,7 +3,7 @@
 **This is for a parked test only.** Vibepilot has only been driven by its maker, in one 2022 Toyota Prius. It changes how steering, gas and
 braking are controlled, so passing these checks does not mean it is safe to drive with.
 
-Don't use comma's setup screen (`cfranyota/mypilot-1.0`) for a first install. You only get there after a factory reset, which erases your
+Don't use comma's setup screen (`cfranyota/Vibepilot-1.0`) for a first install. You only get there after a factory reset, which erases your
 current software, drives and settings. The steps below keep your current software, so you can go back.
 
 ## Before you start
@@ -44,13 +44,13 @@ df -h /data
 Download the code:
 
 ```bash
-cd /data && GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --shallow-submodules --recurse-submodules -b mypilot-1.0 https://github.com/cfranyota/MyPilot.git mypilot-new
+cd /data && GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --shallow-submodules --recurse-submodules -b Vibepilot-1.0 https://github.com/cfranyota/Vibepilot.git vibepilot-new
 ```
 
 Download comma's large files, about 900 MB:
 
 ```bash
-cd /data/mypilot-new && ./tools/lfs.sh pull
+cd /data/vibepilot-new && ./tools/lfs.sh pull
 ```
 
 Check it. The driving model should be about 69M, not a few bytes:
@@ -59,14 +59,14 @@ Check it. The driving model should be about 69M, not a few bytes:
 git log -1 --oneline && ls -lh openpilot/selfdrive/modeld/models/driving_supercombo.onnx
 ```
 
-If anything here fails, stop. Your current software is untouched. You can delete the download with `rm -rf /data/mypilot-new`.
+If anything here fails, stop. Your current software is untouched. You can delete the download with `rm -rf /data/vibepilot-new`.
 
 ## 3. Switch to Vibepilot
 
 The car must be off. This keeps your current software in `/data/openpilot-before`, then restarts:
 
 ```bash
-[ ! -e /data/openpilot-before ] && [ -d /data/mypilot-new ] && cd /data && rm -f openpilot/.overlay_init && mv openpilot openpilot-before && mv mypilot-new openpilot && sudo reboot
+[ ! -e /data/openpilot-before ] && [ -d /data/vibepilot-new ] && cd /data && rm -f openpilot/.overlay_init && mv openpilot openpilot-before && mv vibepilot-new openpilot && sudo reboot
 ```
 
 The first start is slow, because the comma has to build Vibepilot. It may also update its own system software and the safety chip. Wait for
@@ -79,7 +79,7 @@ If it says "openpilot failed to build", take a photo of the message, then go bac
 **Way 1: switch back over SSH.** This works even if the screen is stuck. Turn the car off first, connect as in step 1, then run:
 
 ```bash
-[ -d /data/openpilot-before ] && [ ! -e /data/mypilot-tried ] && cd /data && mv openpilot mypilot-tried && mv openpilot-before openpilot && sudo reboot
+[ -d /data/openpilot-before ] && [ ! -e /data/vibepilot-tried ] && cd /data && mv openpilot vibepilot-tried && mv openpilot-before openpilot && sudo reboot
 ```
 
 Your drives and settings stay. It may update the system software and safety chip again, so keep it plugged in. Check that the
@@ -106,7 +106,7 @@ Then go back with the steps above.
 ## 4. Checks with the car off
 
 - [ ] The home screen shows your car. Swiping and tapping work, and nothing is cut off.
-- [ ] Menu > Software shows branch `mypilot-1.0`.
+- [ ] Menu > Software shows branch `Vibepilot-1.0`.
 - [ ] Every menu opens and goes back: Drive, Steer, Look, Alerts, Network, Software, Device and More.
 - [ ] Menu > Device > Driver camera preview shows you clearly, and says "driver detected".
 - [ ] The comma isn't unusually hot, and it hasn't restarted by itself.
@@ -160,4 +160,4 @@ Turn the car off, then use Way 1. If a dashboard warning stays on after going ba
 **Go back with Way 1 before you drive.** Then send Claude your list, with photos of anything that failed or looked wrong. A first drive
 needs its own plan, starting with openpilot off.
 
-If you stay on Vibepilot, the comma can download whatever you push to `mypilot-1.0`. Push only what you want on the device.
+If you stay on Vibepilot, the comma can download whatever you push to `Vibepilot-1.0`. Push only what you want on the device.

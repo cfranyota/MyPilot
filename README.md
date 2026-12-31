@@ -283,10 +283,10 @@ Jetlink also supports computers, but Vibepilot only offers the iPhone option for
 On a comma that's being set up fresh, choose custom software and enter:
 
 ```
-installer.comma.ai/cfranyota/mypilot-1.0
+installer.comma.ai/cfranyota/Vibepilot-1.0
 ```
 
-The first start is slow, because the comma builds the software itself. The branch still has the project's old name, MyPilot.
+The first start is slow, because the comma builds the software itself.
 
 **Already using other software?** Follow the [step-by-step guide](INSTALL_COMMA_4.md) instead. It keeps your current software so you can go back, and has checks to do while parked.
 
