@@ -3,6 +3,7 @@ import math
 import raylib_nb as rl
 import select
 import sys
+import time
 
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -99,6 +100,25 @@ class StartupScreen(Widget):
     else:
       rl.draw_texture_v(self._vibe, rl.Vector2(30, 198), rl.WHITE)
       rl.draw_texture_v(self._pilot, rl.Vector2(410, 198), rl.WHITE)
+
+
+def show_startup_screen(seconds: float = 2.0) -> None:
+  """Shows the logo when the UI starts. Compiled releases never show the one from the build."""
+  screen = StartupScreen()
+  rect = rl.Rectangle(0, 0, gui_app.width, gui_app.height)
+  start = time.monotonic()
+  while (elapsed := time.monotonic() - start) < seconds and not gui_app.close_requested:
+    # full a little before the end. The last frame stays up while the home screen loads
+    screen.set_text(str(round(100 * min(1.0, elapsed / (seconds * 0.6)))))
+    rl.begin_drawing()
+    rl.clear_background(rl.BLACK)
+    if gui_app.scale != 1.0:
+      rl.rl_push_matrix()
+      rl.rl_scalef(gui_app.scale, gui_app.scale, 1.0)
+    screen.render(rect)
+    if gui_app.scale != 1.0:
+      rl.rl_pop_matrix()
+    rl.end_drawing()
 
 
 class Spinner(Widget):
