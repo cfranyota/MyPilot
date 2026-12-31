@@ -13,9 +13,9 @@ ACCEL_PROFILES = ("Eco", "Standard", "Sport")  # AccelProfile is an index
 ECO, STANDARD, SPORT = range(3)
 
 ECO_ACCEL_BP = [0., 10., 20., 30., 40.]  # m/s
-ECO_ACCEL_VALS = [1.4, 1.25, 1.1, 0.8, 0.6]  # m/s^2
+ECO_ACCEL_VALS = [1.60, 1.50, 1.40, 1.15, 0.95]  # m/s^2
 SPORT_GAIN = 0.15  # extra fraction of the model's acceleration
-JERK_FACTORS = (0.7, 1.0, 1.25)  # how quickly acceleration builds up, by profile
+JERK_FACTORS = (0.80, 1.0, 1.25)  # how quickly acceleration builds up, by profile
 
 TRAFFIC_T_FOLLOW = 1.0  # s
 TRAFFIC_SPEED_BP = [11., 18.]  # m/s, all of it below 25 mph and none above 40 mph

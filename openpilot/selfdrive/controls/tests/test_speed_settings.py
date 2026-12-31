@@ -7,7 +7,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib.speed_settings import ECO, SPORT, STANDARD, SpeedSettings, Takeoff, TrafficGap, get_max_accel
+from openpilot.selfdrive.controls.lib.speed_settings import ECO, ECO_ACCEL_BP, ECO_ACCEL_VALS, JERK_FACTORS, SPORT, STANDARD, SpeedSettings, Takeoff, TrafficGap, get_max_accel
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 from openpilot.selfdrive.test.longitudinal_maneuvers.test_longitudinal import create_adv_maneuvers, create_maneuvers
@@ -105,6 +105,14 @@ def test_traffic_fades():
   values = [gap.update(True, 5.0, 1.25) for _ in range(round(4 / DT_MDL))] + [gap.update(False, 5.0, 1.45) for _ in range(round(4 / DT_MDL))]
   assert values[round(3.5 / DT_MDL)] == pytest.approx(1.0) and values[-1] == pytest.approx(1.45)
   assert [gap.update(False, v, 1.45) for v in (0.0, 30.0)] == [1.45, 1.45]
+
+
+def test_eco_accel_curve():
+  assert ECO_ACCEL_BP == [0., 10., 20., 30., 40.]
+  assert ECO_ACCEL_VALS == [1.60, 1.50, 1.40, 1.15, 0.95]
+  assert JERK_FACTORS == (0.80, 1.0, 1.25)
+  assert [get_max_accel(ECO, v) for v in ECO_ACCEL_BP] == ECO_ACCEL_VALS
+  assert get_max_accel(STANDARD, 0.0) == get_max_accel(SPORT, 30.0) == 2.0
 
 
 def test_profiles():
