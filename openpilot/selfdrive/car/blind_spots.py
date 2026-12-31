@@ -1,4 +1,4 @@
-"""MyPilot's blind spot monitoring: always on, and it knows whether it really works.
+"""Vibepilot's blind spot monitoring: always on, and it knows whether it really works.
 
 The 2022 Prius sends the factory blind spot message, but it only says that the system is on, never that there's a car.
 So its two sensors are asked directly, which opendbc calls enhanced BSM.

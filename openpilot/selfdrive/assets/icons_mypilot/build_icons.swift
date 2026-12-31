@@ -1,4 +1,4 @@
-// Draws MyPilot's icons. On a Mac, run from this folder: swift build_icons.swift
+// Draws Vibepilot's icons. On a Mac, run from this folder: swift build_icons.swift
 // Each icon is SVG paths on a 24 x 24 grid, split by "|". The first letter of a path is how it's drawn:
 //   - line, = thick line, + fill, ~ faint fill, % half-lit fill, ^ faint line, x cut-out line, X wide cut-out line, o cut-out fill
 import AppKit

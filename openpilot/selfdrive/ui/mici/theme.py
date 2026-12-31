@@ -1,5 +1,5 @@
 """
-MyPilot color themes for the comma 4 UI.
+Vibepilot color themes for the comma 4 UI.
 
 Themes only recolor normal states. Warnings stay orange and red in every theme.
 """

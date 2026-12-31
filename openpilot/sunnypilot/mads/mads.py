@@ -153,7 +153,7 @@ class ModularAssistiveDrivingSystem:
         self.events.remove(EventName.pcmEnable)
         self.events.remove(EventName.buttonEnable)
     else:
-      # MyPilot: with MADS on, cruise main always starts steering, and so does setting cruise
+      # Vibepilot: with MADS on, cruise main always starts steering, and so does setting cruise
       if not self.no_main_cruise and CS.cruiseState.available and not self.selfdrive.CS_prev.cruiseState.available:
         self.events_sp.add(EventNameSP.lkasEnable)
 
@@ -161,7 +161,7 @@ class ModularAssistiveDrivingSystem:
       if be.type == ButtonType.cancel:
         if not self.selfdrive.enabled and self.selfdrive.enabled_prev:
           self.events_sp.add(EventNameSP.manualLongitudinalRequired)
-      # MyPilot: with MADMAX on, the button switches that instead
+      # Vibepilot: with MADMAX on, the button switches that instead
       if be.type == ButtonType.lkas and be.pressed and not button_taken and (CS.cruiseState.available or self.allow_always):
         if self.enabled:
           if self.selfdrive.enabled:

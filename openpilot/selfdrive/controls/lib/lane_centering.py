@@ -1,5 +1,5 @@
 """
-MyPilot's lane centering: a small nudge on top of the driving model's steering, toward the middle of the painted lines.
+Vibepilot's lane centering: a small nudge on top of the driving model's steering, toward the middle of the painted lines.
 The model still steers. The nudge is limited, and goes away when the lines aren't clear, or when the model wants to be
 somewhere else on purpose, such as around a parked car.
 """

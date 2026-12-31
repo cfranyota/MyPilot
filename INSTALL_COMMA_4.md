@@ -1,6 +1,6 @@
-# Put MyPilot on a comma 4
+# Put Vibepilot on a comma 4
 
-**This is for a parked test only.** MyPilot has never been built or run on a real comma 4. It changes how steering, gas and
+**This is for a parked test only.** Vibepilot has only been driven by its maker, in one 2022 Toyota Prius. It changes how steering, gas and
 braking are controlled, so passing these checks does not mean it is safe to drive with.
 
 Don't use comma's setup screen (`cfranyota/mypilot-1.0`) for a first install. You only get there after a factory reset, which erases your
@@ -33,7 +33,7 @@ Say `yes` if it asks about a new device. Run everything below in this window, on
 
 **Stop here if SSH doesn't connect.** It is your easiest way back.
 
-## 2. Download MyPilot next to your current software
+## 2. Download Vibepilot next to your current software
 
 This doesn't change what's running. First check the free space. The `Avail` column should say at least 5G:
 
@@ -61,7 +61,7 @@ git log -1 --oneline && ls -lh openpilot/selfdrive/modeld/models/driving_superco
 
 If anything here fails, stop. Your current software is untouched. You can delete the download with `rm -rf /data/mypilot-new`.
 
-## 3. Switch to MyPilot
+## 3. Switch to Vibepilot
 
 The car must be off. This keeps your current software in `/data/openpilot-before`, then restarts:
 
@@ -69,7 +69,7 @@ The car must be off. This keeps your current software in `/data/openpilot-before
 [ ! -e /data/openpilot-before ] && [ -d /data/mypilot-new ] && cd /data && rm -f openpilot/.overlay_init && mv openpilot openpilot-before && mv mypilot-new openpilot && sudo reboot
 ```
 
-The first start is slow, because the comma has to build MyPilot. It may also update its own system software and the safety chip. Wait for
+The first start is slow, because the comma has to build Vibepilot. It may also update its own system software and the safety chip. Wait for
 it to finish and **don't unplug it**. Leave the car off until you see the home screen.
 
 If it says "openpilot failed to build", take a photo of the message, then go back (next section).
@@ -90,7 +90,7 @@ tap the screen while it starts, then choose to reset. In setup, pick openpilot, 
 
 **Way 3: if it doesn't start at all.** Follow the steps at <https://flash.comma.ai> on a computer. This also erases everything.
 
-Don't use Uninstall in MyPilot to go back. It also leads to a factory reset.
+Don't use Uninstall in Vibepilot to go back. It also leads to a factory reset.
 
 ## If it doesn't start
 
@@ -160,4 +160,4 @@ Turn the car off, then use Way 1. If a dashboard warning stays on after going ba
 **Go back with Way 1 before you drive.** Then send Claude your list, with photos of anything that failed or looked wrong. A first drive
 needs its own plan, starting with openpilot off.
 
-If you stay on MyPilot, the comma can download whatever you push to `mypilot-1.0`. Push only what you want on the device.
+If you stay on Vibepilot, the comma can download whatever you push to `mypilot-1.0`. Push only what you want on the device.

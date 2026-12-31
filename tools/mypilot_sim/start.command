@@ -1,5 +1,5 @@
 #!/bin/zsh
-# MyPilot simulator. Double-click in Finder, or see README.md for the options.
+# Vibepilot simulator. Double-click in Finder, or see README.md for the options.
 HERE=${0:A:h}; cd $HERE/../..
 export SCALE=2
 while (( $# )); do
@@ -9,7 +9,7 @@ while (( $# )); do
     --mapbox)
       grep -q "^NAVIGATION_RELEASED.*True" openpilot/selfdrive/navigation/__init__.py || { echo "Navigation is off in this version, so there's nothing to use a Mapbox token for."; exit 1; }
       # a normal window, since pasting hidden text into Terminal is confusing
-      MAPBOX_TOKEN=$(osascript -e 'tell me to activate' -e 'text returned of (display dialog "Paste your Mapbox public token. It starts with pk. and is not saved." default answer "" with hidden answer with title "MyPilot simulator" buttons {"Cancel", "Start"} default button "Start")') || exit 1
+      MAPBOX_TOKEN=$(osascript -e 'tell me to activate' -e 'text returned of (display dialog "Paste your Mapbox public token. It starts with pk. and is not saved." default answer "" with hidden answer with title "Vibepilot simulator" buttons {"Cancel", "Start"} default button "Start")') || exit 1
       MAPBOX_TOKEN=${MAPBOX_TOKEN//[[:space:]]/}
       [[ $MAPBOX_TOKEN == pk.*.* ]] || { echo "That isn't a public token. It starts with pk. and has two dots."; exit 1; }
       export SIM_PARKED=60  # time to search

@@ -1,5 +1,5 @@
 """
-MyPilot's speed options. With all of them off, gas and brakes work like openpilot's.
+Vibepilot's speed options. With all of them off, gas and brakes work like openpilot's.
 The car follows the lowest of three plans: for the cars ahead, the set speed and the driving model. None of these options
 change that, so a boost can't make it go when the model or the car ahead says to stop.
 """

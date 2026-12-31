@@ -1,4 +1,4 @@
-"""MyPilot's lane change options. With all of them off, lane changes work like openpilot's."""
+"""Vibepilot's lane change options. With all of them off, lane changes work like openpilot's."""
 from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.selfdrive.controls.lib.live_settings import LiveSettings

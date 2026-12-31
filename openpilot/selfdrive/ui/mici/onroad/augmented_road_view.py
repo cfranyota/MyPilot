@@ -142,7 +142,7 @@ class AugmentedRoadView(Widget):
     self._alert_renderer.set_boxed(True)
     self._offroad_label = UnifiedLabel("Start the car", 46, FontWeight.DISPLAY, rl.WHITE, alignment=TextAlignment.CENTER,
                                        alignment_vertical=TextAlignmentVertical.BOTTOM)
-    self._offroad_sublabel = UnifiedLabel("to use MyPilot", 32, FontWeight.ROMAN, rl.Color(255, 255, 255, 166), alignment=TextAlignment.CENTER,
+    self._offroad_sublabel = UnifiedLabel("to use Vibepilot", 32, FontWeight.ROMAN, rl.Color(255, 255, 255, 166), alignment=TextAlignment.CENTER,
                                           alignment_vertical=TextAlignmentVertical.TOP)
 
   def is_swiping_left(self) -> bool:
@@ -154,17 +154,17 @@ class AugmentedRoadView(Widget):
 
     # update offroad label
     if ui_state.panda_type == log.PandaState.PandaType.unknown:
-      self._offroad_label.set_text("MyPilot starting")
+      self._offroad_label.set_text("Vibepilot starting")
       self._offroad_sublabel.set_text("System booting")
     elif ui_state.always_offroad:
       self._offroad_label.set_text("Always offroad is on")
       self._offroad_sublabel.set_text("Turn it off in Device settings")
     elif ui_state.ignition and not ui_state.started:
-      self._offroad_label.set_text("MyPilot can't start")
+      self._offroad_label.set_text("Vibepilot can't start")
       self._offroad_sublabel.set_text("Check alerts")
     else:
       self._offroad_label.set_text("Start the car")
-      self._offroad_sublabel.set_text("to use MyPilot")
+      self._offroad_sublabel.set_text("to use Vibepilot")
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     # Don't trigger click callback if bookmark was triggered

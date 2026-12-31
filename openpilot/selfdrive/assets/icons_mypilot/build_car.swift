@@ -1,4 +1,4 @@
-// Draws the light on MyPilot's drawn road. Your car, car_rear.png, is cut out of a photo. build_brake_lights.py lights its brake lights.
+// Draws the light on Vibepilot's drawn road. Your car, car_rear.png, is cut out of a photo. build_brake_lights.py lights its brake lights.
 // build_road.py makes the rest.
 // On a Mac, run from this folder: swift build_car.swift
 import AppKit

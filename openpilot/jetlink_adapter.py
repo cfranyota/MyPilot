@@ -1,8 +1,8 @@
 """
-Jetlink on MyPilot: runs the large driving model on an iPhone plugged into the comma.
+Jetlink on Vibepilot: runs the large driving model on an iPhone plugged into the comma.
 
 jetlink_repo is Zeph Leggett's Jetlink (MIT, see its LICENSE and VERSION.md). It never imports openpilot, it only calls the
-adapter below. Everything else in MyPilot calls Jetlink through hooks(), which never raises and answers as if the link
+adapter below. Everything else in Vibepilot calls Jetlink through hooks(), which never raises and answers as if the link
 were off when anything is wrong with it.
 
 manager imports this file and also runs it as jetlinkd, which holds the USB port. So only the standard library is
@@ -14,7 +14,7 @@ import os
 API = 4  # the version of Jetlink's interface that this is written for
 OWNER = 'jetlinkd'  # the process that holds the USB port
 
-# the JetlinkLink setting. Jetlink has more, for computers and Wi-Fi, which MyPilot doesn't offer
+# the JetlinkLink setting. Jetlink has more, for computers and Wi-Fi, which Vibepilot doesn't offer
 LINK_OFF, LINK_IPHONE = 0, 2
 
 

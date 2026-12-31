@@ -276,7 +276,7 @@ class TestBrandSteeringModeRestrictions(OpenpilotTestCase):
     assert read_steering_mode_param(CP, CP_SP, params) == MadsSteeringModeOnBrake.REMAIN_ACTIVE
 
 
-# MyPilot: starting steering has no settings of its own, it comes with MADS
+# Vibepilot: starting steering has no settings of its own, it comes with MADS
 
 class TestStartSteering(OpenpilotTestCase):
   @staticmethod

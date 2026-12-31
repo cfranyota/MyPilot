@@ -1,4 +1,4 @@
-# MyPilot simulator
+# Vibepilot simulator
 
 Runs the real comma 4 screen in a window on this Mac, with a pretend 2022 Prius on a pretend drive. No comma device or car needed.
 
@@ -50,7 +50,7 @@ Run these in Terminal, from the project folder:
 - comma's own pictures that aren't downloaded show as plain rings.
 - It's less smooth than on a comma 4, and edges look rougher.
 - Settings you change are forgotten when you close it.
-- It only shows the screen. It doesn't test openpilot's driving, or that MyPilot runs on a comma 4.
+- It only shows the screen. It doesn't test openpilot's driving, or that Vibepilot runs on a comma 4.
 
 ## The `local` folder
 
