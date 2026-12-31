@@ -263,6 +263,14 @@ class GuiApplication:
   def request_close(self):
     self._window_close_requested = True
 
+  @property
+  def close_requested(self) -> bool:
+    return self._window_close_requested
+
+  @property
+  def scale(self) -> float:
+    return self._scale
+
   def init_window(self, title: str, fps: int = _DEFAULT_FPS):
     with self._startup_profile_context():
       def _close(sig, frame):
