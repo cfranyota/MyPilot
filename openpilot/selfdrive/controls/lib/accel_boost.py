@@ -29,7 +29,10 @@ class AccelBoost:
     self.bias_filter.x = 0.0
 
   def update(self, sm, output_a_target_e2e, curve_offset, profile=STANDARD):
-    bias, gain = get_accel_boost(sm['selfdriveState'].personality) if profile != ECO else (0.0, 0.0)
+    if profile == ECO:  # Eco never adds accel boost, whatever the driving personality
+      self.reset()
+      return output_a_target_e2e
+    bias, gain = get_accel_boost(sm['selfdriveState'].personality)
     gain += SPORT_GAIN if profile == SPORT else 0.0
     pos = sm['modelV2'].position
     # m/s the plan's average speed over the next 10 s (distance / time) runs ahead of the current speed
