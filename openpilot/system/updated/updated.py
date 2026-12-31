@@ -247,7 +247,8 @@ class Updater:
       ("mici", "release3"): "release-mici",
       ("mici", "release3-staging"): "release-mici-staging",
       # Vibepilot's branch before it was renamed
-      ("mici", "mypilot-1.0"): "Vibepilot-1.0",
+      ("mici", "mypilot-1.0"): "vibepilot-1.0",
+      ("mici", "Vibepilot-1.0"): "vibepilot-1.0",
     }.get((HARDWARE.get_device_type(), b), b)
     return b
 

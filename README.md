@@ -283,7 +283,7 @@ Jetlink also supports computers, but Vibepilot only offers the iPhone option for
 On a comma that's being set up fresh, choose custom software and enter:
 
 ```
-installer.comma.ai/cfranyota/Vibepilot-1.0
+installer.comma.ai/cfranyota/vibepilot-1.0
 ```
 
 The first start is slow, because the comma builds the software itself.

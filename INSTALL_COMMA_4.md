@@ -3,7 +3,7 @@
 **This is for a parked test only.** Vibepilot has only been driven by its maker, in one 2022 Toyota Prius. It changes how steering, gas and
 braking are controlled, so passing these checks does not mean it is safe to drive with.
 
-Don't use comma's setup screen (`cfranyota/Vibepilot-1.0`) for a first install. You only get there after a factory reset, which erases your
+Don't use comma's setup screen (`cfranyota/vibepilot-1.0`) for a first install. You only get there after a factory reset, which erases your
 current software, drives and settings. The steps below keep your current software, so you can go back.
 
 ## Before you start
@@ -44,7 +44,7 @@ df -h /data
 Download the code:
 
 ```bash
-cd /data && GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --shallow-submodules --recurse-submodules -b Vibepilot-1.0 https://github.com/cfranyota/Vibepilot.git vibepilot-new
+cd /data && GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --shallow-submodules --recurse-submodules -b vibepilot-1.0 https://github.com/cfranyota/Vibepilot.git vibepilot-new
 ```
 
 Download comma's large files, about 900 MB:
@@ -106,7 +106,7 @@ Then go back with the steps above.
 ## 4. Checks with the car off
 
 - [ ] The home screen shows your car. Swiping and tapping work, and nothing is cut off.
-- [ ] Menu > Software shows branch `Vibepilot-1.0`.
+- [ ] Menu > Software shows branch `vibepilot-1.0`.
 - [ ] Every menu opens and goes back: Drive, Steer, Look, Alerts, Network, Software, Device and More.
 - [ ] Menu > Device > Driver camera preview shows you clearly, and says "driver detected".
 - [ ] The comma isn't unusually hot, and it hasn't restarted by itself.
@@ -160,4 +160,4 @@ Turn the car off, then use Way 1. If a dashboard warning stays on after going ba
 **Go back with Way 1 before you drive.** Then send Claude your list, with photos of anything that failed or looked wrong. A first drive
 needs its own plan, starting with openpilot off.
 
-If you stay on Vibepilot, the comma can download whatever you push to `Vibepilot-1.0`. Push only what you want on the device.
+If you stay on Vibepilot, the comma can download whatever you push to `vibepilot-1.0`. Push only what you want on the device.
