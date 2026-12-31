@@ -7,7 +7,9 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib.speed_settings import ECO, ECO_ACCEL_BP, ECO_ACCEL_VALS, JERK_FACTORS, SPORT, STANDARD, SpeedSettings, Takeoff, TrafficGap, get_max_accel
+from openpilot.cereal import log
+from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
+from openpilot.selfdrive.controls.lib.speed_settings import ECO, ECO_ACCEL_MAX, JERK_FACTORS, SPORT, STANDARD, SpeedSettings, Takeoff, TrafficGap, get_max_accel
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 from openpilot.selfdrive.test.longitudinal_maneuvers.test_longitudinal import create_adv_maneuvers, create_maneuvers
@@ -108,11 +110,38 @@ def test_traffic_fades():
 
 
 def test_eco_accel_curve():
-  assert ECO_ACCEL_BP == [0., 10., 20., 30., 40.]
-  assert ECO_ACCEL_VALS == [1.60, 1.50, 1.40, 1.15, 0.95]
-  assert JERK_FACTORS == (0.80, 1.0, 1.25)
-  assert [get_max_accel(ECO, v) for v in ECO_ACCEL_BP] == ECO_ACCEL_VALS
+  assert ECO_ACCEL_MAX == 1.5
+  assert JERK_FACTORS == (0.75, 1.0, 1.25)
+  assert [get_max_accel(ECO, v) for v in (0.0, 10.0, 20.0, 30.0, 40.0)] == [1.5, 1.5, 1.5, 1.5, 1.5]
   assert get_max_accel(STANDARD, 0.0) == get_max_accel(SPORT, 30.0) == 2.0
+
+
+def _boost_inputs(personality):
+  return {
+    'selfdriveState': SimpleNamespace(personality=personality),
+    'carState': SimpleNamespace(vEgo=20.0),
+    'modelV2': SimpleNamespace(position=SimpleNamespace(x=[250.0], t=[10.0])),
+  }
+
+
+@pytest.mark.parametrize("personality", [log.LongitudinalPersonality.relaxed,
+                                         log.LongitudinalPersonality.standard,
+                                         log.LongitudinalPersonality.aggressive])
+def test_eco_boost_always_zero(personality):
+  boost = AccelBoost()
+  a_model = 1.2
+  sm = _boost_inputs(personality)
+  for _ in range(40):
+    assert boost.update(sm, a_model, 0.0, ECO) == a_model
+  # a previous Standard boost must not carry into Eco
+  for _ in range(40):
+    boost.update(sm, a_model, 0.0, STANDARD)
+  assert boost.update(sm, a_model, 0.0, ECO) == a_model
+  if personality != log.LongitudinalPersonality.relaxed:
+    boosted = AccelBoost()
+    for _ in range(40):
+      last = boosted.update(sm, a_model, 0.0, STANDARD)
+    assert last > a_model
 
 
 def test_profiles():

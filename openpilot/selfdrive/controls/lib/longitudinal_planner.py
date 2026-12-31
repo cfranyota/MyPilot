@@ -13,7 +13,7 @@ from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
-from openpilot.selfdrive.controls.lib.speed_settings import JERK_FACTORS, SpeedSettings, Takeoff, TrafficGap, get_max_accel
+from openpilot.selfdrive.controls.lib.speed_settings import ECO, JERK_FACTORS, SpeedSettings, Takeoff, TrafficGap, get_max_accel
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
@@ -119,10 +119,11 @@ class LongitudinalPlanner:
                                      a_max=get_max_accel(profile, v_ego), jerk_up=JERK_FACTORS[profile])
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    # the larger of the two boosts, they don't add up
-    takeoff_boost = self.takeoff.update(self.speed_settings.faster_takeoff, sm['carState'], sm['radarState'].leadOne,
-                                        output_a_target_e2e, output_should_stop_e2e)
-    output_a_target_e2e = max(self.accel_boost.update(sm, output_a_target_e2e, curve_offset, profile), output_a_target_e2e + takeoff_boost)
+    # the larger of the two boosts, they don't add up. Eco never takes either boost
+    takeoff_boost = 0.0 if profile == ECO else self.takeoff.update(self.speed_settings.faster_takeoff, sm['carState'], sm['radarState'].leadOne,
+                                                                  output_a_target_e2e, output_should_stop_e2e)
+    boosted_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset, profile)
+    output_a_target_e2e = boosted_e2e if profile == ECO else max(boosted_e2e, output_a_target_e2e + takeoff_boost)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
